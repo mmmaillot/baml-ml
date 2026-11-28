@@ -82,41 +82,41 @@ class ScalerStep {
 // One ordered fitted category list per input column. Integer categories are
 // stored as float64 (exact for |c| < 2^53, enforced at export/validation).
 
-function ScalerStepCore(cells: Cell[][], sc: ScalerStep) -> CellMatrixResult {
+// Standard scaling runs directly on the dense track (zero Cell boxing);
+// the output is always DenseFloat.
+
+function ScalerStepCore(b: TabularBatch, sc: ScalerStep) -> BatchResult {
   let n = sc.means.length();
-  let err = CheckCellMatrixDims(cells, n);
+  let err = CheckBatchDims(b, n);
   let x: float[][] = [];
   if (err == "") {
-    for (let i = 0; i < cells.length(); i += 1) {
-      let row: float[] = [];
-      for (let j = 0; j < n; j += 1) {
-        let c = cells[i][j];
-        if (c.kind == "string") {
-          err = "scaler_transform: string value in numeric input";
-        } else if (c.kind == "null") {
-          row.push(float.nan());
-        } else {
-          row.push(c.num);
+    if (b.kind == StorageKind.DenseFloat) {
+      x = b.dense;
+    } else {
+      let cells = b.cells;
+      for (let i = 0; i < cells.length(); i += 1) {
+        let row: float[] = [];
+        for (let j = 0; j < n; j += 1) {
+          let c = cells[i][j];
+          if (c.kind == "string") {
+            err = "scaler_transform: string value in numeric input";
+          } else if (c.kind == "null") {
+            row.push(float.nan());
+          } else {
+            row.push(c.num);
+          }
         }
+        if (err != "") { break; }
+        x.push(row);
       }
-      if (err != "") { break; }
-      x.push(row);
     }
   }
   let r = ScalerTransformCore(x, StandardScaler { means: sc.means, scales: sc.scales, n_features: n }, false, validated_state = true);
   if (err == "") { err = r.error; }
   if (err == "") {
-    let out: Cell[][] = [];
-    for (let i = 0; i < r.x.length(); i += 1) {
-      let row: Cell[] = [];
-      for (let j = 0; j < n; j += 1) {
-        row.push(Cell { kind: "number", num: r.x[i][j], str: "" });
-      }
-      out.push(row);
-    }
-    CellMatrixResult { ok: true, cells: out, error: "" }
+    BatchResult { ok: true, batch: DenseBatch(r.x), error: "" }
   } else {
-    CellMatrixResult { ok: false, cells: [], error: err }
+    BatchResult { ok: false, batch: MixedBatch([]), error: err }
   }
 }
 

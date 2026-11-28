@@ -82,11 +82,16 @@ class SimpleImputerStep {
 }
 
 
-function ImputerStepCore(cells: Cell[][], imp: SimpleImputerStep) -> CellMatrixResult {
+// Numeric imputation runs directly on the dense track (zero Cell boxing);
+// string imputation stays on the mixed track. Output kinds follow the step:
+// numeric -> DenseFloat, string -> MixedCells.
+
+function ImputerStepCore(b: TabularBatch, imp: SimpleImputerStep) -> BatchResult {
   let n = if (imp.value_kind == "numeric") { imp.statistics.length() } else { imp.fill_strings.length() };
-  let err = CheckCellMatrixDims(cells, n);
-  let out: Cell[][] = [];
+  let err = CheckBatchDims(b, n);
   if (err == "" && imp.value_kind == "string") {
+    let cells = BatchCellsOf(b);
+    let out: Cell[][] = [];
     for (let i = 0; i < cells.length() && err == ""; i += 1) {
       let row: Cell[] = [];
       for (let j = 0; j < n; j += 1) {
@@ -101,42 +106,38 @@ function ImputerStepCore(cells: Cell[][], imp: SimpleImputerStep) -> CellMatrixR
       }
       if (err == "") { out.push(row); }
     }
+    if (err == "") { return BatchResult { ok: true, batch: MixedBatch(out), error: "" }; }
+    return BatchResult { ok: false, batch: MixedBatch([]), error: err };
   }
   let x: float[][] = [];
   if (err == "" && imp.value_kind == "numeric") {
-    for (let i = 0; i < cells.length(); i += 1) {
-      let row: float[] = [];
-      for (let j = 0; j < n; j += 1) {
-        let c = cells[i][j];
-        if (c.kind == "string") {
-          err = "imputer_transform: string value in numeric imputer";
-        } else if (c.kind == "null") {
-          row.push(float.nan());
-        } else {
-          row.push(c.num);
+    if (b.kind == StorageKind.DenseFloat) {
+      x = b.dense;
+    } else {
+      let cells = b.cells;
+      for (let i = 0; i < cells.length(); i += 1) {
+        let row: float[] = [];
+        for (let j = 0; j < n; j += 1) {
+          let c = cells[i][j];
+          if (c.kind == "string") {
+            err = "imputer_transform: string value in numeric imputer";
+          } else if (c.kind == "null") {
+            row.push(float.nan());
+          } else {
+            row.push(c.num);
+          }
         }
+        if (err != "") { break; }
+        x.push(row);
       }
-      if (err != "") { break; }
-      x.push(row);
     }
   }
   let r = ImputerTransformCore(x, MeanImputer { means: imp.statistics, n_features: n }, validated_state = true);
   if (err == "" && imp.value_kind == "numeric") { err = r.error; }
   if (err == "" && imp.value_kind == "numeric") {
-    out = [];
-    for (let i = 0; i < r.x.length(); i += 1) {
-      let row: Cell[] = [];
-      for (let j = 0; j < n; j += 1) {
-        row.push(Cell { kind: "number", num: r.x[i][j], str: "" });
-      }
-      out.push(row);
-    }
+    return BatchResult { ok: true, batch: DenseBatch(r.x), error: "" };
   }
-  if (err == "") {
-    CellMatrixResult { ok: true, cells: out, error: "" }
-  } else {
-    CellMatrixResult { ok: false, cells: [], error: err }
-  }
+  BatchResult { ok: false, batch: MixedBatch([]), error: err }
 }
 
 // Internal: validated step state. Scaler output is finite by construction.

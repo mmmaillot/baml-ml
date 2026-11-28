@@ -267,11 +267,15 @@ for mode in predict adaptive shadow; do
       (rows("PipelineModelLoaded")|length==1) and
       (rows("ObservedColumnTransformer") as $ct |
         ($ct|length==1) and ($ct[0].step_index==0) and ($ct[0].step_kind=="column_transformer") and
+        $ct[0].input_args.batch.kind["$variant"]=="MixedCells" and $ct[0].output_value.kind["$variant"]=="DenseFloat" and
         (rows("ObservedColumnTransformerBranch") as $br |
           ($br|length==2) and ([$br[]|select(.step_index==0 and .branch_name!=null and .parent_span_id==$ct[0].span_id and .step_kind=="column_transformer")]|length==2)) and
-        (rows("ObservedImputeStep") as $im | ($im|length==2) and ([$im[]|select(.step_kind=="simple_imputer" and .step_index==0)]|length==2)) and
-        (rows("ObservedScaleStep") as $sc | ($sc|length==1) and ($sc[0].step_kind=="standard_scaler" and $sc[0].step_index==0)) and
-        (rows("ObservedOneHotEncode") as $oh | ($oh|length==1) and ($oh[0].step_kind=="one_hot_encoder" and $oh[0].step_index==0)) and
+        (rows("ObservedImputeStep") as $im | ($im|length==2) and ([$im[]|select(.step_kind=="simple_imputer" and .step_index==0)]|length==2) and
+          ([$im[]|select(.output_value.kind["$variant"]=="DenseFloat")]|length==1) and
+          ([$im[]|select(.output_value.kind["$variant"]=="MixedCells")]|length==1)) and
+        (rows("ObservedScaleStep") as $sc | ($sc|length==1) and ($sc[0].step_kind=="standard_scaler" and $sc[0].step_index==0 and $sc[0].output_value.kind["$variant"]=="DenseFloat")) and
+        (rows("ObservedOneHotEncode") as $oh | ($oh|length==1) and ($oh[0].step_kind=="one_hot_encoder" and $oh[0].step_index==0) and
+          $oh[0].input_args.batch.kind["$variant"]=="MixedCells" and $oh[0].output_value.kind["$variant"]=="DenseFloat") and
         (rows("ObservedForestTraversal")|length==1))
     ' "$CASE/spans.json" || { cat "$CASE/spans.json"; exit 1; }
   fi

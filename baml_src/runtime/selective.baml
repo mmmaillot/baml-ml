@@ -139,3 +139,27 @@ function RunAdaptive(
 ) -> ExecutionResult throws InferenceFailure {
     RunAdaptiveCells(model, NumericCells(x), features, operation, policy)
 }
+
+function CollectPipelineSignals(signals: AdaptiveRowSignals[], input: TabularBatch, exec: PipelineExecution, run: PipelineRun, is_classifier: bool) -> void {
+  let rows = if (input.kind == StorageKind.DenseFloat) { input.dense.length() } else { input.cells.length() };
+  for (let i = 0; i < rows; i += 1) {
+    let has_nan = false;
+    if (input.kind == StorageKind.DenseFloat) {
+      for (let j = 0; j < input.dense[i].length(); j += 1) {
+        if (IsNaN(input.dense[i][j])) { has_nan = true; }
+      }
+    } else {
+      for (let j = 0; j < input.cells[i].length(); j += 1) {
+        if (input.cells[i][j].kind == "null") { has_nan = true; }
+      }
+    }
+    let max_abs_z = 0.0;
+    let z = exec.z_abs_max;
+    if (z != null && i < z.length()) { max_abs_z = z[i]; }
+    if (is_classifier) {
+      signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: run.probs[i], label: run.labels[i], prediction: 0.0 });
+    } else {
+      signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: [], label: null, prediction: run.values[i] });
+    }
+  }
+}

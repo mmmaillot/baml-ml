@@ -105,8 +105,8 @@ function ColumnKindsOf(a: FittedPipelineArtifact) -> ColumnKind[] {
 
 
 
-function ValidatePipelineInput(cells: Cell[][], a: FittedPipelineArtifact) -> string {
-  let n = a.features.length();
+function ValidatePipelineInput(cells: Cell[][], kinds: ColumnKind[]) -> string {
+  let n = kinds.length();
   if (cells.length() == 0) { return "matrix has no rows"; }
   let cols = cells[0].length();
   if (cols == 0) { return "matrix has zero columns"; }
@@ -114,7 +114,6 @@ function ValidatePipelineInput(cells: Cell[][], a: FittedPipelineArtifact) -> st
     if (cells[i].length() != cols) { return "matrix is ragged: rows have different lengths"; }
   }
   if (cols != n) { return "feature count differs from artifact"; }
-  let kinds = ColumnKindsOf(a);
   for (let i = 0; i < cells.length(); i += 1) {
     for (let j = 0; j < cols; j += 1) {
       let c = cells[i][j];
@@ -131,6 +130,27 @@ function ValidatePipelineInput(cells: Cell[][], a: FittedPipelineArtifact) -> st
   ""
 }
 
+
+
+// Build the initial two-track batch after ValidatePipelineInput succeeded:
+// all-numeric artifacts run DenseFloat from the start (NaN = missing),
+// heterogeneous artifacts stay MixedCells until the OHE/CT boundary.
+
+function InitialPipelineBatch(cells: Cell[][], kinds: ColumnKind[]) -> TabularBatch {
+  for (let kind in kinds) {
+    if (kind != ColumnKind.Numeric) { return MixedBatch(cells); }
+  }
+  let x: float[][] = [];
+  for (let i = 0; i < cells.length(); i += 1) {
+    let row: float[] = [];
+    for (let j = 0; j < cells[i].length(); j += 1) {
+      let c = cells[i][j];
+      if (c.kind == "null") { row.push(float.nan()); } else { row.push(c.num); }
+    }
+    x.push(row);
+  }
+  DenseBatch(x)
+}
 
 
 function PipelineLogisticModel(e: PipelineEstimator) -> LogisticRegressionModel {

@@ -88,24 +88,6 @@ function CollectClassificationSignals(
 }
 
 
-function CollectPipelineSignals(signals: AdaptiveRowSignals[], cells: Cell[][], exec: PipelineExecution, run: PipelineRun, is_classifier: bool) -> void {
-  for (let i = 0; i < cells.length(); i += 1) {
-    let has_nan = false;
-    for (let j = 0; j < cells[i].length(); j += 1) {
-      if (cells[i][j].kind == "null") { has_nan = true; }
-    }
-    let max_abs_z = 0.0;
-    let z = exec.z_abs_max;
-    if (z != null && i < z.length()) { max_abs_z = z[i]; }
-    if (is_classifier) {
-      signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: run.probs[i], label: run.labels[i], prediction: 0.0 });
-    } else {
-      signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: [], label: null, prediction: run.values[i] });
-    }
-  }
-}
-
-
 function ExecutablePipeline(a: FittedPipelineArtifact) -> ExecutableModel {
     ExecutableModel {
         model_id: a.model_id,
@@ -125,18 +107,20 @@ function ExecutablePipeline(a: FittedPipelineArtifact) -> ExecutableModel {
             signals: AdaptiveRowSignals[]?,
         ) -> ExecutionResult {
             let cells = if (input is NumericExecutionInput) { NumericCells(input.rows) } else { input };
-            let err = ValidatePipelineInput(cells, a);
+            let kinds = ColumnKindsOf(a);
+            let err = ValidatePipelineInput(cells, kinds);
             if (err != "") {
                 throw InferenceFailure { stage: "input_validation", message: err };
             }
+            let batch = InitialPipelineBatch(cells, kinds);
             let opts = ObservationOptions(mode);
             let exec = PipelineExecution { z_abs_max: null };
-            let out = RunPipelineSteps(cells, a, opts, exec);
+            let out = RunPipelineSteps(batch, a, opts, exec);
             let x = PipelineEstimatorMatrix(out);
             let is_classifier = a.estimator.kind != "linear";
             let run = RunPipelineEstimator(x, a, operation, mode == ObservationMode.Full, signals != null, opts);
             if (signals != null) {
-                CollectPipelineSignals(signals, cells, exec, run, is_classifier);
+                CollectPipelineSignals(signals, batch, exec, run, is_classifier);
             }
             ExecutionResult {
                 values: run.values,

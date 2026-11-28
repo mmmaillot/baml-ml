@@ -87,6 +87,18 @@ jq -e -L "$ROOT/scripts" '
     (rows("ObservedOneHotEncode") as $oh | ($oh|length==1) and ($oh[0].step_kind=="one_hot_encoder" and $oh[0].step_index==0)) and
     (rows("ObservedForestTraversal")|length==1 and .[0].status=="return" and .[0].output_value!=null and .[0].input_args!=null))
 ' "$OUT/full/spans.json" || { cat "$OUT/full/spans.json"; exit 1; }
+# Full two-track storage: mixed input, dense output after the OHE/CT boundary.
+jq -e -L "$ROOT/scripts" '
+  import "btel_jq" as btel;
+  def rows($n): [btel::named_rows[]|select(.span_name==("user."+$n))];
+  (rows("ObservedColumnTransformer") as $ct |
+    ($ct|length==1) and $ct[0].input_args.batch.kind["$variant"]=="MixedCells" and $ct[0].output_value.kind["$variant"]=="DenseFloat") and
+  (rows("ObservedImputeStep") as $im |
+    ($im|length==2) and ([$im[]|select(.output_value.kind["$variant"]=="DenseFloat")]|length==1) and ([$im[]|select(.output_value.kind["$variant"]=="MixedCells")]|length==1)) and
+  (rows("ObservedScaleStep") as $sc | ($sc|length==1) and $sc[0].output_value.kind["$variant"]=="DenseFloat") and
+  (rows("ObservedOneHotEncode") as $oh |
+    ($oh|length==1) and $oh[0].input_args.batch.kind["$variant"]=="MixedCells" and $oh[0].output_value.kind["$variant"]=="DenseFloat")
+' "$OUT/full/spans.json" || { cat "$OUT/full/spans.json"; exit 1; }
 # Full redaction: no fitted-state keys in any step payload; values are captured.
 jq -e -L "$ROOT/scripts" '
   import "btel_jq" as btel;
@@ -115,7 +127,11 @@ jq -e -L "$ROOT/scripts" '
   (rows("AdaptiveSummary")|length==1) and
   (rows("EscalatedRow") as $er | ($er|length==2) and ([$er[]|select(.escalated==true and .trigger_reasons=="missing_input" and (.row_index==0 or .row_index==1))]|length==2)) and
   (rows("PipelineModelLoaded")|length==2) and
-  (rows("ObservedForestTraversal")|length==3)
+  (rows("ObservedForestTraversal")|length==3) and
+  # The Full replay with a null city must reach the string imputer on the mixed track.
+  (rows("ObservedImputeStep") | map(select(.branch_name=="cat" and .input_args!=null)) |
+    length==2 and all(.input_args.batch.kind["$variant"]=="MixedCells" and .output_value.kind["$variant"]=="MixedCells") and
+    any(.input_args.batch.cells[0][0].kind=="null"))
 ' "$OUT/adaptive/spans.json" || { cat "$OUT/adaptive/spans.json"; exit 1; }
 # Shadow: champion/challenger roles, selective Full replays, summary metadata.
 jq -e -L "$ROOT/scripts" '
