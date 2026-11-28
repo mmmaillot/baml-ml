@@ -1,39 +1,80 @@
-function ObservationFixture(kind: string) -> FittedArtifact {
-    let fixture = if (kind == "linear") {
-        "diabetes"
-    } else if (kind == "logistic_binary") {
-        "binary"
-    } else {
-        "iris"
-    };
-    let a = DecodeFittedArtifact(baml.fs.read("artifacts/fixtures/" + fixture + ".json"));
-    a.model_id = "champion-" + kind;
-    a.features = ["x"];
-    a.imputer_means = [0.0];
-    a.scaler_means = [0.0];
-    a.scaler_scales = [1.0];
-    if (kind == "logistic_multinomial") {
-        a.weights = [[-2.0], [0.0], [2.0]];
-        a.intercepts = [0.0, -2.0, 0.0];
-    } else {
-        a.weights = [[2.0]];
-        a.intercepts = [0.0];
+function ImputerStepOf(stat: float) -> PipelineStep {
+    PipelineStep {
+        kind: "simple_imputer",
+        n_features_in: 1,
+        n_features_out: 1,
+        imputer: SimpleImputerStep { strategy: "mean", value_kind: "numeric", statistics: [stat], fill_strings: [] },
+        scaler: null,
+        one_hot: null,
+        column_transformer: null,
     }
-    a
 }
 
-function ChallengerFixture(kind: string) -> FittedArtifact {
+function ScalerStepOf(mean: float, scale: float) -> PipelineStep {
+    PipelineStep {
+        kind: "standard_scaler",
+        n_features_in: 1,
+        n_features_out: 1,
+        imputer: null,
+        scaler: ScalerStep { means: [mean], scales: [scale] },
+        one_hot: null,
+        column_transformer: null,
+    }
+}
+
+function EstimatorOf(kind: string) -> PipelineEstimator {
+    if (kind == "linear") {
+        return PipelineEstimator { kind: "linear", n_features_in: 1, weights: [[2.0]], intercepts: [0.0], classes: [], nodes: [], trees: [] };
+    }
+    if (kind == "logistic_binary") {
+        return PipelineEstimator { kind: "logistic_binary", n_features_in: 1, weights: [[2.0]], intercepts: [0.0], classes: [0,1], nodes: [], trees: [] };
+    }
+    if (kind == "logistic_multinomial") {
+        return PipelineEstimator { kind: "logistic_multinomial", n_features_in: 1, weights: [[-2.0],[0.0],[2.0]], intercepts: [0.0,-2.0,0.0], classes: [0,1,2], nodes: [], trees: [] };
+    }
+    PipelineEstimator {
+        kind: "decision_tree_classifier",
+        n_features_in: 1,
+        weights: [],
+        intercepts: [],
+        classes: [-3,7],
+        nodes: [
+            TreeNode { left: 1, right: 2, feature: 0, threshold: 0.0, probabilities: [] },
+            TreeNode { left: -1, right: -1, feature: -2, threshold: -2.0, probabilities: [0.5,0.5] },
+            TreeNode { left: -1, right: -1, feature: -2, threshold: -2.0, probabilities: [0.0,1.0] },
+        ],
+        trees: [],
+    }
+}
+
+function ObservationFixture(kind: string) -> FittedPipelineArtifact {
+    FittedPipelineArtifact {
+        schema_version: 3,
+        source: "scikit-learn",
+        source_version: "1.8.0",
+        model_id: "champion-" + kind,
+        features: ["x"],
+        input_kinds: [],
+        steps: [ImputerStepOf(0.0), ScalerStepOf(0.0, 1.0)],
+        estimator: EstimatorOf(kind),
+    }
+}
+
+function ChallengerFixture(kind: string) -> FittedPipelineArtifact {
     let a = ObservationFixture(kind);
     a.model_id = "challenger-" + kind;
-    a.imputer_means = [0.5];
-    a.scaler_means = [0.5];
-    a.scaler_scales = [0.5];
+    let imp = a.steps[0].imputer;
+    if (imp != null) { imp.statistics = [0.5]; }
+    let sc = a.steps[1].scaler;
+    if (sc != null) { sc.means = [0.5]; sc.scales = [0.5]; }
     if (kind == "logistic_multinomial") {
-        a.weights = [[2.0], [0.0], [-2.0]];
+        a.estimator.weights = [[2.0],[0.0],[-2.0]];
     } else if (kind == "logistic_binary") {
-        a.weights = [[-2.0]];
+        a.estimator.weights = [[-2.0]];
+    } else if (kind == "linear") {
+        a.estimator.intercepts = [2.0];
     } else {
-        a.intercepts = [2.0];
+        a.estimator.nodes[0].threshold = 1.0;
     }
     a
 }
@@ -47,16 +88,12 @@ test "adaptive_matches_semantic_and_full_for_each_operation" {
     ];
     for (let i = 0; i < model_paths.length(); i += 1) {
         let model = baml.fs.read(model_paths[i]);
-        let features = if (i == 3) {
-            DecodeTreeArtifact(model).features
-        } else {
-            DecodeFittedArtifact(model).features
-        };
-        let row: (float?)[] = [];
+        let features = DecodePipelineArtifact(model).features;
+        let row: (float | string | null)[] = [];
         for (let name in features) {
             row.push(null);
         }
-        let raw = baml.json.stringify(BatchInput {
+        let raw = baml.json.stringify(TabularBatchInput {
             features: features,
             rows: [row, row],
         });
@@ -84,30 +121,30 @@ test "adaptive_matches_semantic_and_full_for_each_operation" {
 
 test "loaded_adaptive_reuses_handle_and_rejects_misapplied_policy" {
     let policy = DefaultAdaptivePolicy();
-    let model = LoadLogisticModel(
+    let model = LoadPipelineModel(
         "artifacts/fixtures/iris.json",
         observation = ObservationMode.Adaptive,
         policy = policy,
     );
-    let a = DecodeFittedArtifact(baml.fs.read("artifacts/fixtures/iris.json"));
+    let a = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/iris.json"));
     let rows = [[float.nan(), 3.0, 1.3, 0.2]];
-    assert.equal(model.predict_proba(rows, a.features).probs, [
+    assert.equal(model.predict_proba(NumericCells(rows), a.features).probs, [
         ImportedIrisProbe().probs[0],
     ]);
-    assert.equal(model.predict(rows, a.features).value, [0]);
-    assert.equal(model.predict_proba(rows, a.features).probs, [
+    assert.equal(model.predict(NumericCells(rows), a.features).labels, [0]);
+    assert.equal(model.predict_proba(NumericCells(rows), a.features).probs, [
         ImportedIrisProbe().probs[0],
     ]);
     assert.equal(
-        model.predict(rows, ["wrong"]).error,
+        model.predict(NumericCells(rows), ["wrong"]).error,
         "artifact: feature order mismatch",
     );
-    let wrong = LoadLogisticModel("artifacts/fixtures/iris.json", policy = policy) catch (e) {
+    let wrong = LoadPipelineModel("artifacts/fixtures/iris.json", policy = policy) catch (e) {
         let f: AdaptivePolicyError => null,
     };
     assert.equal(wrong, null);
     policy.max_escalated_rows = -1;
-    let invalid = LoadLogisticModel(
+    let invalid = LoadPipelineModel(
         "artifacts/fixtures/iris.json",
         observation = ObservationMode.Adaptive,
         policy = policy,
@@ -115,16 +152,10 @@ test "loaded_adaptive_reuses_handle_and_rejects_misapplied_policy" {
         let f: AdaptivePolicyError => null,
     };
     assert.equal(invalid, null);
-    assert.equal(model.predict(rows, a.features).value, [0])
+    assert.equal(model.predict(NumericCells(rows), a.features).labels, [0])
 }
 
 test "shadow_linear_binary_multinomial_and_tree_preserve_champion" {
-    let tree = baml.fs.read("artifacts/fixtures/tree-smoke.json");
-    let tree_b = DecodeTreeArtifact(tree);
-    tree_b.model_id = "tree-challenger";
-    tree_b.imputer_means = [2.0];
-    tree_b.scaler_means = [2.0];
-    tree_b.scaler_scales = [0.5];
     let kinds = [
         "linear",
         "logistic_binary",
@@ -135,17 +166,8 @@ test "shadow_linear_binary_multinomial_and_tree_preserve_champion" {
     let mixed = `{"features":["x"],"rows":[[null],[5],[1]]}`;
     let policy = DecodeAdaptivePolicy(`{"max_escalated_rows":1}`);
     for (let kind in kinds) {
-        let is_tree = kind == "decision_tree_classifier";
-        let a = if (is_tree) {
-            tree
-        } else {
-            baml.json.stringify(ObservationFixture(kind))
-        };
-        let b = if (is_tree) {
-            baml.json.stringify(tree_b)
-        } else {
-            baml.json.stringify(ChallengerFixture(kind))
-        };
+        let a = baml.json.stringify(ObservationFixture(kind));
+        let b = baml.json.stringify(ChallengerFixture(kind));
         let ops = if (kind == "linear") {
             ["predict"]
         } else {
@@ -192,13 +214,13 @@ test "shadow_strict_model_input_and_operation_compatibility" {
     let invalid_pairs = [
         baml.json.stringify(ObservationFixture("linear")),
         baml.json.stringify(ObservationFixture("logistic_multinomial")),
-        baml.fs.read("artifacts/fixtures/tree-smoke.json"),
+        baml.json.stringify(ObservationFixture("decision_tree_classifier")),
         "{",
     ];
     b.features = ["z"];
     invalid_pairs.push(baml.json.stringify(b));
     b.features = ["x"];
-    b.classes = [2, 3];
+    b.estimator.classes = [2, 3];
     invalid_pairs.push(baml.json.stringify(b));
     for (let other in invalid_pairs) {
         let output: ShadowOutput? = RunShadow(raw, other, input, "predict", p) catch_all (e) {
@@ -230,9 +252,9 @@ test "shadow_strict_model_input_and_operation_compatibility" {
 test "shadow_isolates_challenger_overflow_and_champion_failures_are_fatal" {
     let a = ObservationFixture("linear");
     let b = ChallengerFixture("linear");
-    b.scaler_means = [0.0];
-    b.scaler_scales = [1.0];
-    b.weights = [[1e308]];
+    let sc = b.steps[1].scaler;
+    if (sc != null) { sc.means = [0.0]; sc.scales = [1.0]; }
+    b.estimator.weights = [[1e308]];
     let raw_a = baml.json.stringify(a);
     let raw_b = baml.json.stringify(b);
     let input = `{"features":["x"],"rows":[[2]]}`;
@@ -248,10 +270,10 @@ test "shadow_isolates_challenger_overflow_and_champion_failures_are_fatal" {
     };
     assert.equal(output, null);
 
-    a.weights = [[0.0]];
-    a.intercepts = [1e308];
-    b.weights = [[0.0]];
-    b.intercepts = [-1e308];
+    a.estimator.weights = [[0.0]];
+    a.estimator.intercepts = [1e308];
+    b.estimator.weights = [[0.0]];
+    b.estimator.intercepts = [-1e308];
     let wide = RunShadow(
         baml.json.stringify(a),
         baml.json.stringify(b),
@@ -266,8 +288,7 @@ test "shadow_isolates_challenger_overflow_and_champion_failures_are_fatal" {
 }
 
 test "adaptive_snapshot_guard_stays_lazy_until_a_row_is_replayed" {
-    let a = ObservationFixture("linear");
-    let model = ExecutableLinear(a, ArtifactRegression(a));
+    let model = ExecutablePipeline(ObservationFixture("linear"));
     let policy = DefaultAdaptivePolicy();
     assert.equal(
         RunAdaptive(model, [[1.0]], ["x"], Operation.Predict, policy).values,

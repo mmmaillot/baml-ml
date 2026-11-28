@@ -244,7 +244,9 @@ test "v3_adaptive_triggers_and_shadow" {
   // Same-family requirements: schema version, estimator kind, features, classes.
   let bad_kind: ShadowOutput? = RunShadow(model, PipelineFixture("v3-tree-impute"), input, "predict", DefaultAdaptivePolicy()) catch_all (e) { _ => null };
   assert.equal(bad_kind, null)
-  let bad_version: ShadowOutput? = RunShadow(model, baml.fs.read("artifacts/fixtures/iris.json"), input, "predict-proba", DefaultAdaptivePolicy()) catch_all (e) { _ => null };
+  let other_version = DecodePipelineArtifact(PipelineFixture("v3-logreg-impute-scale"));
+  other_version.schema_version = 2;
+  let bad_version: ShadowOutput? = RunShadow(model, baml.json.stringify(other_version), input, "predict-proba", DefaultAdaptivePolicy()) catch_all (e) { _ => null };
   assert.equal(bad_version, null)
 }
 

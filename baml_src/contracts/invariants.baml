@@ -1,5 +1,5 @@
-// Single-source-of-truth static artifact invariants shared by the schema 1, 2
-// and 3 contracts, plus the internal enums parsed once at wire boundaries.
+// Single-source-of-truth static artifact invariants shared by the canonical
+// pipeline contract, plus the internal enums parsed once at wire boundaries.
 // The sorted-unique class-order primitive lives in kernels/primitives.baml so
 // the tree/forest kernels can share it without depending on contracts.
 // Wire JSON (artifacts, batch inputs, BatchOutput, ShadowOutput) keeps plain
@@ -48,8 +48,7 @@ function ProvenanceError(source: string, source_version: string, model_id: strin
 }
 
 // Non-blank, strictly unique ordered feature names. The empty-list message is
-// caller-specific (schema 1 folds it into the dimension check, schema 3 has its
-// own), so it is not checked here.
+// caller-specific (the pipeline contract has its own), so it is not checked here.
 
 function FeatureNameErrorAt(features: string[], j: int) -> string {
   if (features[j] == "") { return "artifact: empty feature name"; }

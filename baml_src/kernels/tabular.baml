@@ -155,7 +155,7 @@ function ShadowCells(rows: (float | string | null)[][]) -> Cell[][] {
   out
 }
 
-// Programmatic float matrices use NaN for missing values, like the v1/v2 API.
+// Programmatic float matrices use NaN for missing values.
 
 function NumericCells(x: float[][]) -> Cell[][] {
   let out: Cell[][] = [];
@@ -173,7 +173,7 @@ function NumericCells(x: float[][]) -> Cell[][] {
   out
 }
 
-// Internal: numeric-only consumers (v1/v2 selective path, scaler output).
+// Internal: numeric-only consumers (direct numeric input, scaler output).
 // String cells are rejected; null cells become NaN.
 
 function CellsToFloatMatrix(cells: Cell[][]) -> float[][] throws InferenceFailure {

@@ -1,54 +1,80 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "source": "scikit-learn",
   "source_version": "1.8.0",
-  "model_id": "tree-smoke-synthetic",
   "features": [
     "x"
   ],
-  "imputer_kind": "mean",
-  "scaler_kind": "standard",
-  "estimator_kind": "decision_tree_classifier",
-  "imputer_means": [
-    0
+  "input_kinds": [
+    "numeric"
   ],
-  "scaler_means": [
-    0
-  ],
-  "scaler_scales": [
-    1
-  ],
-  "classes": [
-    -3,
-    7
-  ],
-  "nodes": [
+  "steps": [
     {
-      "left": 1,
-      "right": 2,
-      "feature": 0,
-      "threshold": 0,
-      "probabilities": []
+      "kind": "simple_imputer",
+      "n_features_in": 1,
+      "n_features_out": 1,
+      "imputer": {
+        "strategy": "mean",
+        "value_kind": "numeric",
+        "statistics": [
+          0.0
+        ],
+        "fill_strings": []
+      }
     },
     {
-      "left": -1,
-      "right": -1,
-      "feature": -2,
-      "threshold": -2,
-      "probabilities": [
-        0.5,
-        0.5
-      ]
-    },
-    {
-      "left": -1,
-      "right": -1,
-      "feature": -2,
-      "threshold": -2,
-      "probabilities": [
-        0,
-        1
-      ]
+      "kind": "standard_scaler",
+      "n_features_in": 1,
+      "n_features_out": 1,
+      "scaler": {
+        "means": [
+          0.0
+        ],
+        "scales": [
+          1.0
+        ]
+      }
     }
-  ]
+  ],
+  "estimator": {
+    "kind": "decision_tree_classifier",
+    "n_features_in": 1,
+    "weights": [],
+    "intercepts": [],
+    "classes": [
+      -3,
+      7
+    ],
+    "nodes": [
+      {
+        "left": 1,
+        "right": 2,
+        "feature": 0,
+        "threshold": 0.0,
+        "probabilities": []
+      },
+      {
+        "left": -1,
+        "right": -1,
+        "feature": -2,
+        "threshold": -2.0,
+        "probabilities": [
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "left": -1,
+        "right": -1,
+        "feature": -2,
+        "threshold": -2.0,
+        "probabilities": [
+          0.0,
+          1.0
+        ]
+      }
+    ],
+    "trees": []
+  },
+  "model_id": "28fbdd1038fff8d5976fecd7f433c90f12903a8f6de4acc187298a737c1fd4e8"
 }

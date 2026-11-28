@@ -1,13 +1,16 @@
-test "batch_json_numbers_and_null" {
-  let x = DecodeBatchInput(`{"features":["a","b"],"rows":[[1,null],[2.5,-3]]}`);
-  let r = BatchRows(x);
+test "batch_json_numbers_strings_and_null" {
+  let x = baml.json.decode<TabularBatchInput>(`{"features":["a","b"],"rows":[[1,null],[2.5,"x"]]}`);
+  let r = BatchCells(x);
   assert.equal(x.features,["a","b"])
-  assert.equal(r[0][0],1.0)
-  assert.is_true(IsNaN(r[0][1]))
-  assert.equal(r[1],[2.5,-3.0])
+  assert.equal(r[0][0].kind,"number")
+  assert.equal(r[0][0].num,1.0)
+  assert.is_true(r[0][1].kind == "null")
+  assert.equal(r[1][0].num,2.5)
+  assert.equal(r[1][1].kind,"string")
+  assert.equal(r[1][1].str,"x")
 }
-test "batch_json_reject_string_values" {
-  let bad: BatchInput? = DecodeBatchInput(`{"features":["a"],"rows":[["1"]]}`) catch_all (e) { _ => null };
+test "batch_json_reject_invalid_cell_values" {
+  let bad: TabularBatchInput? = baml.json.decode<TabularBatchInput>(`{"features":["a"],"rows":[[{"x":1}]]}`) catch_all (e) { _ => null };
   assert.equal(bad,null)
 }
 test "batch_dispatch_rejects_unsupported_operation" {

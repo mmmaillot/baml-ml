@@ -198,13 +198,13 @@ test "adaptive_regression_score_boundary_and_snapshot_guard" {
 
 test "adaptive_policy_rejected_before_decoding_model_or_batch" {
     let policy = DefaultAdaptivePolicy();
-    let linear = PrepareLinearModel("{", policy = policy) catch (e) {
+    let linear = PreparePipelineModel("{", policy = policy) catch (e) {
         let failure: AdaptivePolicyError => null,
     };
-    let logistic = PrepareLogisticModel("{", policy = policy) catch (e) {
+    let logistic = PreparePipelineModel("{", policy = policy) catch (e) {
         let failure: AdaptivePolicyError => null,
     };
-    let tree = PrepareTreeModel("{", policy = policy) catch (e) {
+    let tree = PreparePipelineModel("{", policy = policy) catch (e) {
         let failure: AdaptivePolicyError => null,
     };
     let batch = RunBatch(

@@ -16,6 +16,11 @@ bash experiments/standalone/run.sh /tmp/standalone-results
 ```
 
 A seven-run campaign on Apple M1 Pro is available with its raw samples and SQL results. [Measured report](results/m1-pro-2026-11-27/report.md)
+(committed at base commit `7e8b2960912cfdf2230f76c7ff9a59597cc562c4`, before #93:
+its SQL evidence still shows the retired schema 1 & 2 span names
+`ObservedImpute` / `ObservedScale` / `ModelLoaded`; the current harness asserts
+the canonical `ObservedImputeStep` / `ObservedScaleStep` / `PipelineModelLoaded`
+spans).
 
 The first command writes the report, toolchain and runtime hashes, raw samples
 and SQL evidence. It asserts prediction parity and checks that zero, sparse

@@ -71,7 +71,7 @@ for mode in off default empty span; do
       if [ "$mode" = empty ] || [ "$mode" = span ]; then
         directive=span
         if [ "$mode" = empty ]; then directive=empty_span; fi
-        for fn in ClassificationPipelinePredictProba ImputerTransform ScalerTransformCore LogRegPredictProbaCore; do
+        for fn in IrisPipelineProbe ImputerTransform ScalerTransformCore LogRegPredictProbaCore; do
           file="$(grep -rl "^function $fn(" baml_src)"
           test "$(printf '%s\n' "$file" | wc -l)" -eq 1
           TRACE_LINE="/// baml:\$trace=trace.$directive" awk -v pat="function $fn(" \
@@ -90,7 +90,7 @@ for mode in off default empty span; do
         ([range(0;3) as $i | (.probs[0][$i] - $ref[0][$s].probs[$i]) | fabs < 1e-10] | all)
       ' "$CASE/prediction.json"
       collect
-      jq -c '.rows[] | select(.[2] | test("ImputerTransform|ScalerTransformCore|LogRegPredictProbaCore|ClassificationPipelinePredictProba"))' "$CASE/spans.json"
+      jq -c '.rows[] | select(.[2] | test("ImputerTransform|ScalerTransformCore|LogRegPredictProbaCore|IrisPipelineProbe"))' "$CASE/spans.json"
       if [ "$mode" = off ]; then
         jq -e '.rows == []' "$CASE/spans.json" "$CASE/profiler.json" >/dev/null
       else
@@ -104,7 +104,7 @@ for mode in off default empty span; do
           def row($n): [.rows[] | select(.[2] == ("user."+$n))] | if length == 1 then .[0] else error("missing or duplicate span "+$n) end;
           def near($a;$b): ($a|length)==($b|length) and ([range(0;($b|length)) as $i | ($a[$i]-$b[$i])|fabs < 1e-10]|all);
           $ref[0][$s] as $e |
-          row("ClassificationPipelinePredictProba") as $p |
+          row("IrisPipelineProbe") as $p |
           row("ImputerTransform") as $i |
           row("ScalerTransformCore") as $z |
           row("LogRegPredictProbaCore") as $m |
@@ -116,7 +116,7 @@ for mode in off default empty span; do
           ($m[5].model.weights|length)==3
         ' "$CASE/spans.json" > "$CASE/payload-assertion.json"
       elif [ "$mode" = empty ]; then
-        jq -e '[.rows[] | select((.[2]|split(".")[-1]) as $n | ["ClassificationPipelinePredictProba","ImputerTransform","ScalerTransformCore","LogRegPredictProbaCore"] | index($n)!=null)] | length==4 and all(.[5]==null and .[6]==null)' "$CASE/spans.json" > "$CASE/payload-assertion.json"
+        jq -e '[.rows[] | select((.[2]|split(".")[-1]) as $n | ["IrisPipelineProbe","ImputerTransform","ScalerTransformCore","LogRegPredictProbaCore"] | index($n)!=null)] | length==4 and all(.[5]==null and .[6]==null)' "$CASE/spans.json" > "$CASE/payload-assertion.json"
       fi
     )
   done

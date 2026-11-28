@@ -1,4 +1,4 @@
-// Mean imputation: legacy float[][] core and v3 Cell[][] step core.
+// Mean imputation: float[][] core and Cell[][] step core.
 // Inference-only implementation; training code is preserved at pre-inference-cleanup.
 
 

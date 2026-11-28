@@ -32,8 +32,10 @@ test "linear_regression_predict_contract" {
 test "logreg_softmax_extreme_scores" {
   assert.equal(SoftmaxRow([1000.0,1000.0,-1000.0]),[0.5,0.5,0.0])
 }
-test "pipeline_invalid_state" {
-  assert.is_true(!RegressionPipelinePredict([[1.0]],EmptyRegressionPipeline()).ok)
-  assert.is_true(!ClassificationPipelinePredict([[1.0]],EmptyClassificationPipeline()).ok)
+test "invalid_fitted_state_rejected_by_cores" {
+  assert.is_true(!ImputerTransform([[1.0]],EmptyImputer()).ok)
+  assert.is_true(!ScalerTransform([[1.0]],EmptyScaler()).ok)
+  assert.is_true(!LinearRegressionPredict([[1.0]],EmptyLinRegModel()).ok)
+  assert.is_true(!LogRegPredictProba([[1.0]],EmptyLogRegModel()).ok)
 }
 

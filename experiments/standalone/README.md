@@ -38,8 +38,9 @@ Input is a single JSON object:
 {"features":["f1","f2"],"rows":[[1.2,null],[3.4,5.6]]}
 ```
 Names must exactly match artifact order. Rows must be nonempty and rectangular.
-Numbers and null only; null means missing (NaN). Whole batch is in memory.
-No arbitrary JSON strings, CSV, streaming or per-row process launch.
+Numbers, strings and null; null means missing (NaN). Numeric-only artifacts
+reject strings per column kind. Whole batch is in memory.
+No CSV, streaming or per-row process launch.
 
 Output schema v1 includes schema_version, model_id, estimator_kind, operation,
 classes and predictions. Predict returns floats for linear regression and

@@ -1,12 +1,12 @@
-# Fitted decision trees (schema v2)
-The v1 linear/logistic artifact and batch output schema are unchanged. The tree
-artifact uses the same mean imputer and standard scaler, integer sorted classes,
-and a flat nodes array indexed by sklearn node ID. Leaves store normalized class
-probabilities; internal nodes store feature index, threshold and two child IDs.
-Only single-output dense DecisionTreeClassifier is supported. Input is rounded
-to binary32 after preprocessing. The schema tag is read for dispatch, then
-the fitted tree is decoded and validated once per prepared model. The checked
-public traversal remains available. No forests or training in the runtime.
+# Fitted decision trees
+Trees are terminal estimators of the canonical pipeline artifact. The fitted
+tree stores integer sorted classes and a flat nodes array indexed by sklearn
+node ID. Leaves store normalized class probabilities; internal nodes store
+feature index, threshold and two child IDs. Only single-output dense
+DecisionTreeClassifier is supported (random forests compose several such
+trees). Input is rounded to binary32 after preprocessing. The fitted tree is
+decoded and validated once per prepared model. The checked public traversal
+remains available. No training in the runtime.
 
 Semantic mode follows the existing metadata-only policy. Full records the
 artifact at load and one batch traversal span with ordered node IDs, leaf IDs,
