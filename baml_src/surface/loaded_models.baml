@@ -31,6 +31,14 @@ class LoadedPipelineModel {
 }
 
 
+// Full recordings preserve the cells payload independently of execution storage.
+function PipelineTraceCells(input: ExecutionInput, observation: ObservationMode) -> Cell[][] {
+  if (observation != ObservationMode.Full) { return []; }
+  if (input is NumericExecutionInput) { return NumericCells(input.rows); }
+  input
+}
+
+
 function BuildLoadedPipeline(a: FittedPipelineArtifact, observation: ObservationMode, adaptive: AdaptivePolicy?) -> LoadedPipelineModel {
   let names = a.features;
   let id = a.model_id;
@@ -43,12 +51,12 @@ function BuildLoadedPipeline(a: FittedPipelineArtifact, observation: Observation
     estimator_kind: a.estimator.kind,
     classes: CopyClassLabels(a.estimator.classes),
     predict_fn: (input: ExecutionInput, features: string[]) -> PipelineResult {
-      PredictLoadedPipeline(input, features, id, names, state, observation, "predict", $trace = model_opts) catch (e) {
+      PredictLoadedPipeline(PipelineTraceCells(input, observation), TracePrivate<ExecutionInput> { value: input }, features, id, names, state, observation, "predict", $trace = model_opts) catch (e) {
         let f: InferenceFailure => PipelineResult { ok: false, values: [], labels: [], probs: [], error: f.message }
       }
     },
     proba_fn: (input: ExecutionInput, features: string[]) -> PipelineResult {
-      PredictLoadedPipeline(input, features, id, names, state, observation, "predict-proba", $trace = model_opts) catch (e) {
+      PredictLoadedPipeline(PipelineTraceCells(input, observation), TracePrivate<ExecutionInput> { value: input }, features, id, names, state, observation, "predict-proba", $trace = model_opts) catch (e) {
         let f: InferenceFailure => PipelineResult { ok: false, values: [], labels: [], probs: [], error: f.message }
       }
     }

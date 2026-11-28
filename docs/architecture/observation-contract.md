@@ -51,7 +51,7 @@ model_id is the artifact identity supplied by its exporter, not authentication.
 | ObservedSoftmax | Decision score matrix | Probabilities |
 | ObservedLabels | Decision score matrix, ordered classes | Integer labels |
 | ObservedTreeTraversal | Preprocessed rows | Probabilities, labels, visited nodes and leaves |
-| PredictLoadedPipeline | Model ID, ordered feature names and the execution input (dense `float[][]` for numeric-only artifacts, `Cell[][]` otherwise) | Existing result object on success |
+| PredictLoadedPipeline | Model ID, ordered feature names and input rows as `Cell[][]` in Full mode | Existing result object on success |
 | ObservedImputeStep | `TabularBatch` rows (`MixedCells` or `DenseFloat`), redacted imputer state | Imputed batch; metadata baml_ml.step_index / baml_ml.step_kind |
 | ObservedScaleStep | Imputed batch, redacted scaler state | Standardized DenseFloat batch; step metadata |
 | ObservedOneHotEncode | Batch, redacted categories state | DenseFloat indicator batch (MixedCells->DenseFloat transition); step metadata |

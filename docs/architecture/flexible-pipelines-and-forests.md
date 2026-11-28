@@ -109,7 +109,8 @@ and `score_delta` work unchanged on forest averaged probabilities. Failure stage
   contracts are unchanged.
 - The execution engine is two-track: numeric-only artifacts keep the dense
   `float[][]` wire matrix (`NaN` = missing) on the `DenseFloat` track end to
-  end with no per-cell `Cell` boxing; heterogeneous artifacts use `Cell[][]`
+  end; Full observation materializes a separate `Cell[][]` trace payload.
+  Heterogeneous artifacts use `Cell[][]`
   and switch to `DenseFloat` at the first numeric-output boundary. A batch
   flagged `finite` after imputation/scaling skips later finiteness re-scans.
 - `ShadowInput.rows` is `(float | string | null)[][]`.

@@ -119,6 +119,8 @@ for sample in iris diabetes binary; do
         row("PredictLoadedPipeline") as $p | row("ObservedImputeStep") as $i | row("ObservedScaleStep") as $z |
         row("PipelineModelLoaded").input_args.artifact.model_id==$a[0].model_id and
         ([$p,$i,$z]|all(.model_id==$a[0].model_id and .status=="return")) and
+        $p.input_args.cells[0][0].kind=="null" and $p.input_args.cells[0][1].kind=="number" and
+        ($p.input_args.execution.value | has("$redacted")) and
         $i.parent_span_id==$p.span_id and $z.parent_span_id==$p.span_id and $i.input_args.batch.dense[0][0]["$float"]=="NaN" and
         (if $s=="diabetes" then row("ObservedLinear").parent_span_id==$p.span_id else row("ObservedDecisionScores").parent_span_id==$p.span_id and (if $op=="predict-proba" then row("ObservedSoftmax").parent_span_id==$p.span_id else row("ObservedLabels").parent_span_id==$p.span_id end) end)
       )
@@ -172,6 +174,8 @@ for mode in semantic timing off; do
       jq -e -L "$ROOT/scripts" 'import "btel_jq" as btel; [btel::named_rows[]|select(.span_name=="user.PredictLoadedPipeline" or .span_name=="user.ObservedImputeStep" or .span_name=="user.ObservedScaleStep" or .span_name=="user.ObservedDecisionScores" or .span_name=="user.ObservedSoftmax")]|length==5 and all(.input_args==null and .output_value==null)' "$CASE/spans.json"
     else
       jq -e -L "$ROOT/scripts" 'import "btel_jq" as btel; [btel::named_rows[]|select(.span_name=="user.PredictLoadedPipeline" or .span_name=="user.ObservedImputeStep")]|length==0' "$CASE/spans.json"
+      query profiler "SELECT function_name AS function_name, invocation_count AS invocation_count FROM profiler WHERE function_name IN ('user.BatchRowsNumeric', 'user.BatchCells', 'user.CellOf', 'user.NumericCells', 'user.MergeScalerAbsMax')"
+      jq -e '.rows==[["user.BatchRowsNumeric",1]]' "$CASE/profiler.json"
     fi
   fi
   echo "Packed mode passed: $mode"
