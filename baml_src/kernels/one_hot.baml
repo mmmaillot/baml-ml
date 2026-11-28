@@ -101,7 +101,7 @@ function OneHotStepCore(b: TabularBatch, ohe: OneHotEncoderStep) -> BatchResult 
     }
   }
   if (err == "") {
-    BatchResult { ok: true, batch: DenseBatch(out), error: "" }
+    BatchResult { ok: true, batch: DenseFiniteBatch(out), error: "" }
   } else {
     BatchResult { ok: false, batch: MixedBatch([]), error: err }
   }

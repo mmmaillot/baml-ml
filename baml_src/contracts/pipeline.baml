@@ -47,7 +47,8 @@ function BatchRowsNumeric(input: TabularBatchInput, n: int) -> MatrixResult {
 
 
 // Programmatic numeric input (float[][] with NaN = missing) validated before
-// execution; +-inf is rejected, NaN stays the missing marker.
+// execution. Only dims are checked here: +-inf is rejected by the consuming
+// step core or the estimator gate, matching the legacy direct numeric path.
 
 function ValidateNumericInput(x: float[][], n: int) -> string {
   if (x.length() == 0) { return "matrix has no rows"; }
@@ -57,11 +58,6 @@ function ValidateNumericInput(x: float[][], n: int) -> string {
     if (x[i].length() != cols) { return "matrix is ragged: rows have different lengths"; }
   }
   if (cols != n) { return "feature count differs from artifact"; }
-  for (let i = 0; i < x.length(); i += 1) {
-    for (let j = 0; j < cols; j += 1) {
-      if (!IsNaN(x[i][j]) && !IsFinite(x[i][j])) { return "non-finite value in numeric column " + j.to_string(); }
-    }
-  }
   ""
 }
 

@@ -19,7 +19,9 @@ function loaded(model: string, input: string, calls: int, warmups: int) -> Loade
 
   let decoding = baml.time.Instant.now();
   let batch = baml.json.decode<TabularBatchInput>(raw_input);
-  let cells = BatchCells(batch);
+  let rows = BatchRowsNumeric(batch, batch.features.length());
+  if (!rows.ok) { throw baml.errors.InvalidArgument { message: rows.error }; }
+  let cells: ExecutionInput = NumericExecutionInput { rows: rows.value };
   let decode_ns = decoding.elapsed().to_nanoseconds();
 
   for (let i = 0; i < warmups; i += 1) {

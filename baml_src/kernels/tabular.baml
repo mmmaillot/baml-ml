@@ -34,6 +34,7 @@ class TabularBatch {
   kind StorageKind
   cells Cell[][] // valid when kind == MixedCells
   dense float[][] // valid when kind == DenseFloat (NaN = missing)
+  finite bool // dense track only: every dense value is finite (no NaN/Inf)
 }
 
 
@@ -45,12 +46,20 @@ class BatchResult {
 
 
 function MixedBatch(cells: Cell[][]) -> TabularBatch {
-  TabularBatch { kind: StorageKind.MixedCells, cells: cells, dense: [] }
+  TabularBatch { kind: StorageKind.MixedCells, cells: cells, dense: [], finite: false }
 }
 
 
 function DenseBatch(x: float[][]) -> TabularBatch {
-  TabularBatch { kind: StorageKind.DenseFloat, cells: [], dense: x }
+  TabularBatch { kind: StorageKind.DenseFloat, cells: [], dense: x, finite: false }
+}
+
+
+// Dense batch whose values are all finite (post-imputation/scaling/one-hot),
+// so later numeric steps can skip their finiteness re-scan.
+
+function DenseFiniteBatch(x: float[][]) -> TabularBatch {
+  TabularBatch { kind: StorageKind.DenseFloat, cells: [], dense: x, finite: true }
 }
 
 
@@ -102,6 +111,7 @@ function SliceBatch(b: TabularBatch, columns: int[]) -> TabularBatch {
     for (let i = 0; i < b.dense.length(); i += 1) {
       out.push(SubDenseRow(b.dense[i], columns));
     }
+    if (b.finite) { return DenseFiniteBatch(out); }
     return DenseBatch(out);
   }
   let cells: Cell[][] = [];
@@ -116,6 +126,8 @@ class PipelineExecution {
   // Per-row maximum absolute z-score aggregated across every standard_scaler
   // step/branch execution (Adaptive extreme_zscore); null when no scaler ran.
   z_abs_max float[]?
+  // False when no row signals are collected: skips the z-score aggregation.
+  collect bool
 }
 
 // Internal: fold one scaler output into the per-row max-abs-z aggregate so
@@ -214,6 +226,7 @@ function CheckCellMatrixDims(cells: Cell[][], n: int) -> string {
 
 function PipelineEstimatorMatrix(b: TabularBatch) -> float[][] throws InferenceFailure {
   if (b.kind == StorageKind.DenseFloat) {
+    if (b.finite) { return b.dense; }
     let x = b.dense;
     for (let i = 0; i < x.length(); i += 1) {
       for (let j = 0; j < x[i].length(); j += 1) {

@@ -88,7 +88,7 @@ function ExecutablePipeline(a: FittedPipelineArtifact) -> ExecutableModel {
                 InitialPipelineBatch(cells, kinds)
             };
             let opts = ObservationOptions(mode);
-            let exec = PipelineExecution { z_abs_max: null };
+            let exec = PipelineExecution { z_abs_max: null, collect: signals != null };
             let out = RunPipelineSteps(batch, a, opts, exec);
             let x = PipelineEstimatorMatrix(out);
             let is_classifier = a.estimator.kind != "linear";

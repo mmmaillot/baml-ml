@@ -103,6 +103,41 @@ test "v3_loaded_handle_modes_agree_and_own_state" {
   assert.is_true(!semantic.predict_proba(cells, ["wrong"]).ok)
 }
 
+test "v3_dense_numeric_entry_matches_cell_entry" {
+  let o = PipelineOracle()["v3-logreg-impute-scale"];
+  let m = LoadPipelineModel("artifacts/fixtures/v3/v3-logreg-impute-scale.json");
+  let cells = BatchCells(o.input);
+  let nr = BatchRowsNumeric(o.input, o.input.features.length());
+  assert.is_true(nr.ok)
+  let dense: ExecutionInput = NumericExecutionInput { rows: nr.value };
+  let rc = m.predict_proba(cells, o.input.features);
+  let rd = m.predict_proba(dense, o.input.features);
+  assert.is_true(rc.ok && rd.ok)
+  assert.equal(rd.probs, rc.probs)
+  assert.equal(m.predict(dense, o.input.features).labels, m.predict(cells, o.input.features).labels)
+  // Dense entry checks dims up front; non-finite values are rejected by the
+  // consuming step or the estimator gate (NaN means missing and is imputed).
+  let f = o.input.features;
+  let inf = NumericExecutionInput { rows: [[float.inf(), 3.0, 1.3, 0.2]] };
+  assert.equal(m.predict(inf, f).error, "imputer_transform: input contains infinite values")
+  let nan_row = NumericExecutionInput { rows: [[float.nan(), 3.0, 1.3, 0.2]] };
+  assert.is_true(m.predict(nan_row, f).ok)
+  let ragged = NumericExecutionInput { rows: [[1.0, 2.0, 3.0, 4.0], [1.0]] };
+  assert.equal(m.predict(ragged, f).error, "matrix is ragged: rows have different lengths")
+  let wrong_cols = NumericExecutionInput { rows: [[1.0, 2.0]] };
+  assert.equal(m.predict(wrong_cols, f).error, "feature count differs from artifact")
+  let scaler_only = LoadPipelineModel("artifacts/fixtures/v3/v3-logreg-scaler.json");
+  let nan_scaler = NumericExecutionInput { rows: [[float.nan(), 3.0, 1.3, 0.2]] };
+  assert.equal(scaler_only.predict(nan_scaler, f).error, "matrix contains NaN or infinite values")
+  let lin0 = LoadPipelineModel("artifacts/fixtures/v3/v3-linear-nosteps.json");
+  let lin0_features = PipelineOracle()["v3-linear-nosteps"].input.features;
+  let nan_lin0 = NumericExecutionInput { rows: [[float.nan(), 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]] };
+  assert.equal(lin0.predict(nan_lin0, lin0_features).error, "pipeline: missing value reached the estimator without imputation")
+  // A string on a numeric artifact is rejected by the dense wire conversion.
+  let mixed = baml.json.decode<TabularBatchInput>(`{"features":${baml.json.stringify(f)},"rows":[["x",3.0,1.3,0.2]]}`);
+  assert.equal(BatchRowsNumeric(mixed, f.length()).error, "string value in numeric column 0")
+}
+
 test "loaded_pipeline_class_metadata_does_not_alias_fitted_state" {
   let input = PipelineOracle()["v3-logreg-impute-scale"].input;
   let cells = BatchCells(input);
