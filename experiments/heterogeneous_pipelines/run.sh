@@ -87,6 +87,18 @@ jq -e -L "$ROOT/scripts" '
     (rows("ObservedOneHotEncode") as $oh | ($oh|length==1) and ($oh[0].step_kind=="one_hot_encoder" and $oh[0].step_index==0)) and
     (rows("ObservedForestTraversal")|length==1 and .[0].status=="return" and .[0].output_value!=null and .[0].input_args!=null))
 ' "$OUT/full/spans.json" || { cat "$OUT/full/spans.json"; exit 1; }
+# Full two-track storage: mixed input, dense output after the OHE/CT boundary.
+jq -e -L "$ROOT/scripts" '
+  import "btel_jq" as btel;
+  def rows($n): [btel::named_rows[]|select(.span_name==("user."+$n))];
+  (rows("ObservedColumnTransformer") as $ct |
+    ($ct|length==1) and $ct[0].input_args.batch.kind["$variant"]=="MixedCells" and $ct[0].output_value.kind["$variant"]=="DenseFloat") and
+  (rows("ObservedImputeStep") as $im |
+    ($im|length==2) and ([$im[]|select(.output_value.kind["$variant"]=="DenseFloat")]|length==1) and ([$im[]|select(.output_value.kind["$variant"]=="MixedCells")]|length==1)) and
+  (rows("ObservedScaleStep") as $sc | ($sc|length==1) and $sc[0].output_value.kind["$variant"]=="DenseFloat") and
+  (rows("ObservedOneHotEncode") as $oh |
+    ($oh|length==1) and $oh[0].input_args.batch.kind["$variant"]=="MixedCells" and $oh[0].output_value.kind["$variant"]=="DenseFloat")
+' "$OUT/full/spans.json" || { cat "$OUT/full/spans.json"; exit 1; }
 # Full redaction: no fitted-state keys in any step payload; values are captured.
 jq -e -L "$ROOT/scripts" '
   import "btel_jq" as btel;

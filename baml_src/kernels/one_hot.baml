@@ -49,24 +49,40 @@ function OneHotColumnError(col: OneHotColumn) -> string {
 // Validate a nested sequential sub-pipeline (inside a column transformer
 // branch). Nested column transformers are rejected: unsupported, not approximated.
 
-function OneHotStepCore(cells: Cell[][], ohe: OneHotEncoderStep) -> CellMatrixResult {
+// The one-hot encoder is the MixedCells -> DenseFloat transition boundary:
+// its output is always a raw float[][] of 0.0/1.0 blocks. Input is read from
+// the mixed track (string categories) or the dense track (integer-coded
+// categories arrive as numbers).
+
+function OneHotStepCore(b: TabularBatch, ohe: OneHotEncoderStep) -> BatchResult {
   let n = ohe.columns.length();
-  let err = CheckCellMatrixDims(cells, n);
-  let out: Cell[][] = [];
+  let err = CheckBatchDims(b, n);
+  let rows = if (b.kind == StorageKind.DenseFloat) { b.dense.length() } else { b.cells.length() };
+  let out: float[][] = [];
   if (err == "") {
-    for (let i = 0; i < cells.length() && err == ""; i += 1) {
-      let row: Cell[] = [];
+    for (let i = 0; i < rows && err == ""; i += 1) {
+      let row: float[] = [];
       for (let j = 0; j < n && err == ""; j += 1) {
         let col = ohe.columns[j];
         let block = OneHotBlockSize(col, ohe.drop);
         let idx = -1;
-        if (col.kind == "string" && cells[i][j].kind == "string") {
-          for (let k = 0; k < col.strings.length(); k += 1) {
-            if (cells[i][j].str == col.strings[k]) { idx = k; }
+        if (b.kind == StorageKind.DenseFloat) {
+          let v = b.dense[i][j];
+          if (col.kind == "integer" && IsFinite(v)) {
+            for (let k = 0; k < col.ints.length(); k += 1) {
+              if (v == col.ints[k]) { idx = k; }
+            }
           }
-        } else if (col.kind == "integer" && cells[i][j].kind == "number") {
-          for (let k = 0; k < col.ints.length(); k += 1) {
-            if (cells[i][j].num == col.ints[k]) { idx = k; }
+        } else {
+          let c = b.cells[i][j];
+          if (col.kind == "string" && c.kind == "string") {
+            for (let k = 0; k < col.strings.length(); k += 1) {
+              if (c.str == col.strings[k]) { idx = k; }
+            }
+          } else if (col.kind == "integer" && c.kind == "number") {
+            for (let k = 0; k < col.ints.length(); k += 1) {
+              if (c.num == col.ints[k]) { idx = k; }
+            }
           }
         }
         if (idx < 0 && ohe.handle_unknown == "error") {
@@ -77,7 +93,7 @@ function OneHotStepCore(cells: Cell[][], ohe: OneHotEncoderStep) -> CellMatrixRe
           let drop_adj = if (ohe.drop == "first" || (ohe.drop == "if_binary" && cat_count == 2)) { 1 } else { 0 };
           for (let k = 0; k < block; k += 1) {
             let on = idx >= drop_adj && (idx - drop_adj) == k;
-            row.push(Cell { kind: "number", num: if (on) { 1.0 } else { 0.0 }, str: "" });
+            row.push(if (on) { 1.0 } else { 0.0 });
           }
         }
       }
@@ -85,9 +101,9 @@ function OneHotStepCore(cells: Cell[][], ohe: OneHotEncoderStep) -> CellMatrixRe
     }
   }
   if (err == "") {
-    CellMatrixResult { ok: true, cells: out, error: "" }
+    BatchResult { ok: true, batch: DenseBatch(out), error: "" }
   } else {
-    CellMatrixResult { ok: false, cells: [], error: err }
+    BatchResult { ok: false, batch: MixedBatch([]), error: err }
   }
 }
 

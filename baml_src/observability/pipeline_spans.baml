@@ -40,32 +40,32 @@ function StepOptions(opts: trace.Options, index: int, kind: string) -> trace.Opt
 
 
 // @contract(btel-v1)
-function ObservedImputeStep(cells: Cell[][], state: TracePrivate<SimpleImputerStep>) -> Cell[][] throws InferenceFailure {
-  let r = ImputerStepCore(cells, state.value);
+function ObservedImputeStep(batch: TabularBatch, state: TracePrivate<SimpleImputerStep>) -> TabularBatch throws InferenceFailure {
+  let r = ImputerStepCore(batch, state.value);
   if (!r.ok) { throw InferenceFailure { stage: "imputation", message: r.error }; }
-  r.cells
+  r.batch
 }
 
 
 // @contract(btel-v1)
-function ObservedScaleStep(cells: Cell[][], state: TracePrivate<ScalerStep>) -> Cell[][] throws InferenceFailure {
-  let r = ScalerStepCore(cells, state.value);
+function ObservedScaleStep(batch: TabularBatch, state: TracePrivate<ScalerStep>) -> TabularBatch throws InferenceFailure {
+  let r = ScalerStepCore(batch, state.value);
   if (!r.ok) { throw InferenceFailure { stage: "standardization", message: r.error }; }
-  r.cells
+  r.batch
 }
 
 
 // @contract(btel-v1)
-function ObservedOneHotEncode(cells: Cell[][], state: TracePrivate<OneHotEncoderStep>) -> Cell[][] throws InferenceFailure {
-  let r = OneHotStepCore(cells, state.value);
+function ObservedOneHotEncode(batch: TabularBatch, state: TracePrivate<OneHotEncoderStep>) -> TabularBatch throws InferenceFailure {
+  let r = OneHotStepCore(batch, state.value);
   if (!r.ok) { throw InferenceFailure { stage: "one_hot_encoding", message: r.error }; }
-  r.cells
+  r.batch
 }
 
 // Internal: execute one validated step. Used by top-level pipelines and by
 // column transformer branches; the caller supplies the step index metadata.
 
-function RunOneStep(cur: Cell[][], s: PipelineStep, index: int, opts: trace.Options, exec: PipelineExecution) -> Cell[][] throws InferenceFailure {
+function RunOneStep(cur: TabularBatch, s: PipelineStep, index: int, opts: trace.Options, exec: PipelineExecution) -> TabularBatch throws InferenceFailure {
   if (s.kind == "simple_imputer") {
     let imp = s.imputer;
     if (imp == null) { throw InferenceFailure { stage: "imputation", message: "artifact: malformed simple_imputer step" }; }
@@ -75,7 +75,8 @@ function RunOneStep(cur: Cell[][], s: PipelineStep, index: int, opts: trace.Opti
     let sc = s.scaler;
     if (sc == null) { throw InferenceFailure { stage: "standardization", message: "artifact: malformed standard_scaler step" }; }
     let out = ObservedScaleStep(cur, TracePrivate<ScalerStep> { value: sc }, $trace = StepOptions(opts, index, s.kind));
-    MergeScalerAbsMax(exec, CellsToFloatMatrix(out));
+    // Scaler output is dense: aggregate z-scores without unboxing cells.
+    MergeScalerAbsMax(exec, BatchDense(out));
     return out;
   }
   if (s.kind == "one_hot_encoder") {
@@ -91,8 +92,8 @@ function RunOneStep(cur: Cell[][], s: PipelineStep, index: int, opts: trace.Opti
 }
 
 
-function RunPipelineSteps(cells: Cell[][], a: FittedPipelineArtifact, opts: trace.Options, exec: PipelineExecution) -> Cell[][] throws InferenceFailure {
-  let cur = cells;
+function RunPipelineSteps(batch: TabularBatch, a: FittedPipelineArtifact, opts: trace.Options, exec: PipelineExecution) -> TabularBatch throws InferenceFailure {
+  let cur = batch;
   for (let i = 0; i < a.steps.length(); i += 1) {
     cur = RunOneStep(cur, a.steps[i], i, opts, exec);
   }
@@ -110,10 +111,10 @@ function BranchOptions(opts: trace.Options, index: int, name: string) -> trace.O
 // Per-branch child span with redacted fitted branch state.
 
 // @contract(btel-v1)
-function ObservedColumnTransformerBranch(sub: Cell[][], state: TracePrivate<ColumnTransformerBranch>, index: int, opts: trace.Options, exec: PipelineExecution) -> Cell[][] throws InferenceFailure {
+function ObservedColumnTransformerBranch(sub: TabularBatch, state: TracePrivate<ColumnTransformerBranch>, index: int, opts: trace.Options, exec: PipelineExecution) -> TabularBatch throws InferenceFailure {
   let branch = state.value;
   if (branch.mode == "passthrough") { return sub; }
-  if (branch.mode == "drop") { return []; }
+  if (branch.mode == "drop") { return DenseBatch([]); }
   let cur = sub;
   for (let k = 0; k < branch.steps.length(); k += 1) {
     cur = RunOneStep(cur, branch.steps[k], index, opts, exec);
@@ -123,38 +124,49 @@ function ObservedColumnTransformerBranch(sub: Cell[][], state: TracePrivate<Colu
 
 // Internal: extract the selected columns of one row.
 
-function ColumnTransformerStepCore(cells: Cell[][], step: PipelineStep, opts: trace.Options, index: int, exec: PipelineExecution) -> CellMatrixResult {
+function ColumnTransformerStepCore(b: TabularBatch, step: PipelineStep, opts: trace.Options, index: int, exec: PipelineExecution) -> BatchResult {
   let ct = step.column_transformer;
-  if (ct == null) { return CellMatrixResult { ok: false, cells: [], error: "artifact: malformed column_transformer step" }; }
-  let err = CheckCellMatrixDims(cells, step.n_features_in);
+  if (ct == null) { return BatchResult { ok: false, batch: MixedBatch([]), error: "artifact: malformed column_transformer step" }; }
+  let err = CheckBatchDims(b, step.n_features_in);
+  let rows = if (b.kind == StorageKind.DenseFloat) { b.dense.length() } else { b.cells.length() };
   // Each branch transforms the whole selected sub-matrix once; outputs are
-  // then concatenated row by row in branch order.
-  let branch_outs: Cell[][][] = [];
+  // then concatenated row by row in branch order on the dense track.
+  let branch_outs: TabularBatch[] = [];
   if (err == "") {
-    for (let b = 0; b < ct.branches.length() && err == ""; b += 1) {
-      let branch = ct.branches[b];
-      let sub: Cell[][] = [];
-      for (let i = 0; i < cells.length(); i += 1) {
-        sub.push(SubRow(cells[i], branch.columns));
-      }
+    for (let bi = 0; bi < ct.branches.length() && err == ""; bi += 1) {
+      let branch = ct.branches[bi];
+      let sub = SliceBatch(b, branch.columns);
       branch_outs.push(ObservedColumnTransformerBranch(sub, TracePrivate<ColumnTransformerBranch> { value: branch }, index, opts, exec, $trace = BranchOptions(opts, index, branch.name)));
     }
   }
-  let out: Cell[][] = [];
+  let rem = if (err == "" && ct.remainder == "passthrough") { SliceBatch(b, ct.remainder_columns) } else { DenseBatch([]) };
+  let out: float[][] = [];
   if (err == "") {
-    for (let i = 0; i < cells.length(); i += 1) {
-      let row: Cell[] = [];
-      for (let b = 0; b < branch_outs.length(); b += 1) {
-        let part = branch_outs[b];
+    // Branch outputs are statically validated numeric: read them as dense.
+    let parts: float[][][] = [];
+    for (let bi = 0; bi < branch_outs.length() && err == ""; bi += 1) {
+      let bo = branch_outs[bi];
+      if (bo.kind == StorageKind.DenseFloat) {
+        parts.push(bo.dense);
+      } else {
+        let p: float[][] = CellsToFloatMatrix(bo.cells) catch (e) { let f: InferenceFailure => [] };
+        parts.push(p);
+      }
+    }
+    let rem_dense: float[][] = if (rem.kind == StorageKind.DenseFloat) { rem.dense } else { CellsToFloatMatrix(rem.cells) catch (e) { let f: InferenceFailure => [] } };
+    for (let i = 0; i < rows; i += 1) {
+      let row: float[] = [];
+      for (let bi = 0; bi < parts.length(); bi += 1) {
+        let part = parts[bi];
         if (part.length() > i) {
           for (let j = 0; j < part[i].length(); j += 1) {
             row.push(part[i][j]);
           }
         }
       }
-      if (ct.remainder == "passthrough") {
-        for (let c = 0; c < ct.remainder_columns.length(); c += 1) {
-          row.push(cells[i][ct.remainder_columns[c]]);
+      if (ct.remainder == "passthrough" && rem_dense.length() > i) {
+        for (let c = 0; c < rem_dense[i].length(); c += 1) {
+          row.push(rem_dense[i][c]);
         }
       }
       out.push(row);
@@ -165,18 +177,18 @@ function ColumnTransformerStepCore(cells: Cell[][], step: PipelineStep, opts: tr
     err = "column_transform: branch output dimension mismatch";
   }
   if (err == "") {
-    CellMatrixResult { ok: true, cells: out, error: "" }
+    BatchResult { ok: true, batch: DenseBatch(out), error: "" }
   } else {
-    CellMatrixResult { ok: false, cells: [], error: err }
+    BatchResult { ok: false, batch: MixedBatch([]), error: err }
   }
 }
 
 
 // @contract(btel-v1)
-function ObservedColumnTransformer(cells: Cell[][], state: TracePrivate<PipelineStep>, index: int, opts: trace.Options, exec: PipelineExecution) -> Cell[][] throws InferenceFailure {
-  let r = ColumnTransformerStepCore(cells, state.value, opts, index, exec);
+function ObservedColumnTransformer(batch: TabularBatch, state: TracePrivate<PipelineStep>, index: int, opts: trace.Options, exec: PipelineExecution) -> TabularBatch throws InferenceFailure {
+  let r = ColumnTransformerStepCore(batch, state.value, opts, index, exec);
   if (!r.ok) { throw InferenceFailure { stage: "column_transform", message: r.error }; }
-  r.cells
+  r.batch
 }
 
 // The estimator consumes a dense finite float64 matrix; missing or

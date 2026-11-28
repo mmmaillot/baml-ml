@@ -18,6 +18,116 @@ class CellMatrixResult {
 }
 
 
+// Two-track tabular batch. Heterogeneous (float | string | null) data stays in
+// Cell[][] (MixedCells); numeric-only data runs as raw float[][] with NaN for
+// missing values (DenseFloat), so numeric steps never allocate Cell objects.
+// The MixedCells -> DenseFloat transition happens once at the first
+// numeric-output boundary (OneHotEncoder or numeric-output ColumnTransformer),
+// which static artifact validation guarantees to be numeric.
+
+enum StorageKind {
+  MixedCells,
+  DenseFloat,
+}
+
+class TabularBatch {
+  kind StorageKind
+  cells Cell[][] // valid when kind == MixedCells
+  dense float[][] // valid when kind == DenseFloat (NaN = missing)
+}
+
+
+class BatchResult {
+  ok bool
+  batch TabularBatch
+  error string
+}
+
+
+function MixedBatch(cells: Cell[][]) -> TabularBatch {
+  TabularBatch { kind: StorageKind.MixedCells, cells: cells, dense: [] }
+}
+
+
+function DenseBatch(x: float[][]) -> TabularBatch {
+  TabularBatch { kind: StorageKind.DenseFloat, cells: [], dense: x }
+}
+
+
+// Zero-copy dense accessor when already dense; unboxes once otherwise
+// (null cells become NaN, string cells are rejected).
+
+function BatchDense(b: TabularBatch) -> float[][] throws InferenceFailure {
+  if (b.kind == StorageKind.DenseFloat) { return b.dense; }
+  CellsToFloatMatrix(b.cells)
+}
+
+
+function BatchCellsOf(b: TabularBatch) -> Cell[][] {
+  if (b.kind == StorageKind.MixedCells) { return b.cells; }
+  NumericCells(b.dense)
+}
+
+
+function CheckBatchDims(b: TabularBatch, n: int) -> string {
+  if (b.kind == StorageKind.DenseFloat) {
+    let x = b.dense;
+    if (x.length() == 0) { return "matrix has no rows"; }
+    let cols = x[0].length();
+    if (cols == 0) { return "matrix has zero columns"; }
+    for (let i = 1; i < x.length(); i += 1) {
+      if (x[i].length() != cols) { return "matrix is ragged: rows have different lengths"; }
+    }
+    if (cols != n) { return "feature count differs from fitted step"; }
+    return "";
+  }
+  CheckCellMatrixDims(b.cells, n)
+}
+
+
+function SubDenseRow(row: float[], columns: int[]) -> float[] {
+  let out: float[] = [];
+  for (let c = 0; c < columns.length(); c += 1) {
+    out.push(row[columns[c]]);
+  }
+  out
+}
+
+// Slice the selected columns of every row. From a dense parent this is a
+// zero-copy-of-cells dense slice; from a mixed parent the slice runs dense
+// when no string cell is selected (numeric branch), else stays mixed.
+
+function SliceBatch(b: TabularBatch, columns: int[]) -> TabularBatch {
+  if (b.kind == StorageKind.DenseFloat) {
+    let out: float[][] = [];
+    for (let i = 0; i < b.dense.length(); i += 1) {
+      out.push(SubDenseRow(b.dense[i], columns));
+    }
+    return DenseBatch(out);
+  }
+  let cells: Cell[][] = [];
+  let has_string = false;
+  for (let i = 0; i < b.cells.length(); i += 1) {
+    let row = SubRow(b.cells[i], columns);
+    for (let j = 0; j < row.length(); j += 1) {
+      if (row[j].kind == "string") { has_string = true; }
+    }
+    cells.push(row);
+  }
+  if (has_string) { return MixedBatch(cells); }
+  let x: float[][] = [];
+  for (let i = 0; i < cells.length(); i += 1) {
+    let row: float[] = [];
+    for (let j = 0; j < cells[i].length(); j += 1) {
+      let c = cells[i][j];
+      if (c.kind == "null") { row.push(float.nan()); } else { row.push(c.num); }
+    }
+    x.push(row);
+  }
+  DenseBatch(x)
+}
+
+
 class PipelineExecution {
   // Per-row maximum absolute z-score aggregated across every standard_scaler
   // step/branch execution (Adaptive extreme_zscore); null when no scaler ran.
@@ -118,7 +228,22 @@ function CheckCellMatrixDims(cells: Cell[][], n: int) -> string {
 // float64 core (null cells are NaN, string cells are rejected); string
 // imputation replaces null cells with the fitted fill string.
 
-function PipelineEstimatorMatrix(cells: Cell[][]) -> float[][] throws InferenceFailure {
+function PipelineEstimatorMatrix(b: TabularBatch) -> float[][] throws InferenceFailure {
+  if (b.kind == StorageKind.DenseFloat) {
+    let x = b.dense;
+    for (let i = 0; i < x.length(); i += 1) {
+      for (let j = 0; j < x[i].length(); j += 1) {
+        if (IsNaN(x[i][j])) {
+          throw InferenceFailure { stage: "input_validation", message: "pipeline: missing value reached the estimator without imputation" };
+        }
+        if (!IsFinite(x[i][j])) {
+          throw InferenceFailure { stage: "input_validation", message: "pipeline: non-finite feature reached the estimator" };
+        }
+      }
+    }
+    return x;
+  }
+  let cells = b.cells;
   let out: float[][] = [];
   for (let i = 0; i < cells.length(); i += 1) {
     let row: float[] = [];

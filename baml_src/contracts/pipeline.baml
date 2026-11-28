@@ -133,6 +133,32 @@ function ValidatePipelineInput(cells: Cell[][], a: FittedPipelineArtifact) -> st
 
 
 
+// Build the initial two-track batch after ValidatePipelineInput succeeded:
+// all-numeric artifacts run DenseFloat from the start (NaN = missing),
+// heterogeneous artifacts stay MixedCells until the OHE/CT boundary.
+
+function InitialPipelineBatch(a: FittedPipelineArtifact, cells: Cell[][]) -> TabularBatch {
+  let kinds = ColumnKindsOf(a);
+  let all_numeric = true;
+  for (let j = 0; j < kinds.length(); j += 1) {
+    if (kinds[j] != ColumnKind.Numeric) { all_numeric = false; }
+  }
+  if (all_numeric) {
+    let x: float[][] = [];
+    for (let i = 0; i < cells.length(); i += 1) {
+      let row: float[] = [];
+      for (let j = 0; j < cells[i].length(); j += 1) {
+        let c = cells[i][j];
+        if (c.kind == "null") { row.push(float.nan()); } else { row.push(c.num); }
+      }
+      x.push(row);
+    }
+    return DenseBatch(x);
+  }
+  MixedBatch(cells)
+}
+
+
 function PipelineLogisticModel(e: PipelineEstimator) -> LogisticRegressionModel {
   let weights = e.weights;
   let intercepts = e.intercepts;
