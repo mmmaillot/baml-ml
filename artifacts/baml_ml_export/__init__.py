@@ -13,13 +13,8 @@ from .common import _finite, _model_id, _check_features, _check_pipeline_names, 
 from .registry import (
     export_preprocessor,
     export_estimator,
-    preprocessor_exporter_for,
-    estimator_exporter_for,
     PREPROCESSOR_EXPORTERS,
     ESTIMATOR_EXPORTERS,
-    PREPROCESSOR_REGISTRY,
-    ESTIMATOR_REGISTRY,
-    EXPORTER_REGISTRY,
 )
 from .type_inference import infer_input_kinds, output_names
 from .pipeline import export_artifact, write_artifact_json
@@ -32,13 +27,8 @@ __all__ = [
     "write_artifact",
     "export_preprocessor",
     "export_estimator",
-    "preprocessor_exporter_for",
-    "estimator_exporter_for",
     "infer_input_kinds",
     "output_names",
     "PREPROCESSOR_EXPORTERS",
     "ESTIMATOR_EXPORTERS",
-    "PREPROCESSOR_REGISTRY",
-    "ESTIMATOR_REGISTRY",
-    "EXPORTER_REGISTRY",
 ]
