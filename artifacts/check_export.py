@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import numpy as np
 from sklearn.pipeline import make_pipeline, Pipeline
@@ -313,6 +314,17 @@ assert branches[1]["mode"] == "pipeline" and branches[1]["steps"][0]["kind"] == 
 assert a_bare["input_kinds"] == ["numeric", "numeric", "categorical"]
 rejects_ct(transformers=[("n", MinMaxScaler(), [0, 1])], remainder="drop")  # unsupported bare transformer
 
+ct_duplicate = make_pipeline(
+    ColumnTransformer([("num", StandardScaler(), [0, 0])], remainder="drop"),
+    LogisticRegression(max_iter=1000),
+).fit(xh, yh)
+try:
+    export_artifact(ct_duplicate, ["age", "income", "c"])
+except ValueError as exc:
+    assert str(exc) == "overlapping branch columns"
+else:
+    raise AssertionError("duplicate positions in a ColumnTransformer branch were exported")
+
 # #85: input_kinds inference walks the whole chain (bare one-hot branch plus a
 # following scaler step), not only pre[0].
 xmix = np.array([[25.0, "paris"], [40.0, "lyon"], [52.0, "berlin"],
@@ -343,4 +355,23 @@ with tempfile.TemporaryDirectory() as td:
         assert f1.read() == f2.read()
     with open(p1) as f1:
         assert json.load(f1) == a_canon
+    previous_artifact = Path(p1).read_bytes()
+    try:
+        write_artifact_json(None, ["age", "income", "c"], p1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid pipeline was written")
+    assert Path(p1).read_bytes() == previous_artifact
+
+# Importing from the repository root is also supported by the facade.
+subprocess.run(
+    [
+        sys.executable, "-E", "-c",
+        "from artifacts.export_sklearn import export_artifact, export_pipeline_v3, export_pipeline; "
+        "assert export_artifact is export_pipeline_v3 and callable(export_pipeline)",
+    ],
+    cwd=Path(__file__).resolve().parents[1],
+    check=True,
+)
 print("Exporter contract and regenerated reference fixtures passed.")
