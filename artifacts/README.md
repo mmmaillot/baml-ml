@@ -69,8 +69,9 @@ and `ColumnTransformer` (named branches over explicit column indices with
 1-step `mode = "pipeline"` branch, while an identity `FunctionTransformer`
 stays rejected; resolved `remainder`; sparse outputs, `transformer_weights`,
 nested transformers and callable selectors are rejected). When `input_kinds`
-is omitted it is inferred deterministically across the whole preprocessing
-chain. The artifact carries an ordered `steps` list with explicit per-step
+is omitted, the exporter infers kinds while columns still map to the raw
+inputs, then validates their propagation across the full preprocessing chain.
+The artifact carries an ordered `steps` list with explicit per-step
 `n_features_in`/`n_features_out` (validated as a chain once at load time,
 together with the terminal `estimator.n_features_in`), the input `features`
 and per-column `input_kinds` (`numeric`|`categorical`). Batch rows are
