@@ -69,13 +69,24 @@ function ExecutablePipeline(a: FittedPipelineArtifact) -> ExecutableModel {
             mode: ObservationMode,
             signals: AdaptiveRowSignals[]?,
         ) -> ExecutionResult {
-            let cells = if (input is NumericExecutionInput) { NumericCells(input.rows) } else { input };
             let kinds = ColumnKindsOf(a);
-            let err = ValidatePipelineInput(cells, kinds);
-            if (err != "") {
-                throw InferenceFailure { stage: "input_validation", message: err };
-            }
-            let batch = InitialPipelineBatch(cells, kinds);
+            // Numeric artifacts keep the dense float matrix from entry end to
+            // end (NaN = missing): no Cell boxing. Mixed artifacts use cells.
+            let batch = if (input is NumericExecutionInput && AllNumericKinds(kinds)) {
+                let x = input.rows;
+                let err = ValidateNumericInput(x, kinds.length());
+                if (err != "") {
+                    throw InferenceFailure { stage: "input_validation", message: err };
+                }
+                DenseBatch(x)
+            } else {
+                let cells = if (input is NumericExecutionInput) { NumericCells(input.rows) } else { input };
+                let err = ValidatePipelineInput(cells, kinds);
+                if (err != "") {
+                    throw InferenceFailure { stage: "input_validation", message: err };
+                }
+                InitialPipelineBatch(cells, kinds)
+            };
             let opts = ObservationOptions(mode);
             let exec = PipelineExecution { z_abs_max: null };
             let out = RunPipelineSteps(batch, a, opts, exec);

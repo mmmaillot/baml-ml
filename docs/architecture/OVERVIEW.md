@@ -63,7 +63,10 @@ runs inside the BAML runtime.
 - **Two-track tabular batches**: `kernels/tabular.baml` carries data as
   `TabularBatch` (`MixedCells` or `DenseFloat`). Categorical slices stay mixed
   through imputation. Numeric steps and encoders produce dense batches, and
-  terminal estimators use a dense batch directly.
+  terminal estimators use a dense batch directly. Numeric-only artifacts keep
+  the dense `float[][]` matrix from the wire entry (`NumericExecutionInput`,
+  NaN = missing) end to end, without Cell boxing; only heterogeneous artifacts
+  materialize the cell matrix.
 
 ## 3. Extension playbooks
 

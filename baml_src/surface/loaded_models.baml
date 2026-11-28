@@ -18,15 +18,15 @@ function CopyClassLabels(classes: int[]) -> int[] {
 class LoadedPipelineModel {
   estimator_kind string
   classes int[]
-  predict_fn: (Cell[][], string[]) -> PipelineResult throws never
-  proba_fn: (Cell[][], string[]) -> PipelineResult throws never
-  function predict(self, cells: Cell[][], features: string[]) -> PipelineResult {
+  predict_fn: (ExecutionInput, string[]) -> PipelineResult throws never
+  proba_fn: (ExecutionInput, string[]) -> PipelineResult throws never
+  function predict(self, input: ExecutionInput, features: string[]) -> PipelineResult {
     let f = self.predict_fn;
-    f(cells, features)
+    f(input, features)
   }
-  function predict_proba(self, cells: Cell[][], features: string[]) -> PipelineResult {
+  function predict_proba(self, input: ExecutionInput, features: string[]) -> PipelineResult {
     let f = self.proba_fn;
-    f(cells, features)
+    f(input, features)
   }
 }
 
@@ -42,13 +42,13 @@ function BuildLoadedPipeline(a: FittedPipelineArtifact, observation: Observation
   LoadedPipelineModel {
     estimator_kind: a.estimator.kind,
     classes: CopyClassLabels(a.estimator.classes),
-    predict_fn: (cells: Cell[][], features: string[]) -> PipelineResult {
-      PredictLoadedPipeline(cells, features, id, names, state, observation, "predict", $trace = model_opts) catch (e) {
+    predict_fn: (input: ExecutionInput, features: string[]) -> PipelineResult {
+      PredictLoadedPipeline(input, features, id, names, state, observation, "predict", $trace = model_opts) catch (e) {
         let f: InferenceFailure => PipelineResult { ok: false, values: [], labels: [], probs: [], error: f.message }
       }
     },
-    proba_fn: (cells: Cell[][], features: string[]) -> PipelineResult {
-      PredictLoadedPipeline(cells, features, id, names, state, observation, "predict-proba", $trace = model_opts) catch (e) {
+    proba_fn: (input: ExecutionInput, features: string[]) -> PipelineResult {
+      PredictLoadedPipeline(input, features, id, names, state, observation, "predict-proba", $trace = model_opts) catch (e) {
         let f: InferenceFailure => PipelineResult { ok: false, values: [], labels: [], probs: [], error: f.message }
       }
     }

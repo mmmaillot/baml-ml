@@ -4,8 +4,8 @@ function AdaptivePipeline(model: ExecutableModel, policy: AdaptivePolicy) -> Loa
     LoadedPipelineModel {
         estimator_kind: model.estimator_kind,
         classes: CopyClassLabels(model.classes),
-        predict_fn: (cells: Cell[][], features: string[]) -> PipelineResult {
-            let r = RunAdaptiveCells(model, cells, features, Operation.Predict, policy, $trace = opts) catch (e) {
+        predict_fn: (input: ExecutionInput, features: string[]) -> PipelineResult {
+            let r = RunAdaptiveCells(model, input, features, Operation.Predict, policy, $trace = opts) catch (e) {
                 let f: InferenceFailure => {
                     return PipelineResult {
                         ok: false,
@@ -24,10 +24,10 @@ function AdaptivePipeline(model: ExecutableModel, policy: AdaptivePolicy) -> Loa
                 error: "",
             }
         },
-        proba_fn: (cells: Cell[][], features: string[]) -> PipelineResult {
+        proba_fn: (input: ExecutionInput, features: string[]) -> PipelineResult {
             let r = RunAdaptiveCells(
                 model,
-                cells,
+                input,
                 features,
                 Operation.PredictProba,
                 policy,

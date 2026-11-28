@@ -106,35 +106,35 @@ def load_fixture(rel: str) -> dict:
 
 
 BASES = [
-    {"id": "hetero-logreg", "schema_version": 3, "file": "../fixtures/v3/v3-ct-hetero-logreg.json"},
-    {"id": "synthetic", "schema_version": 3, "file": "bases/synthetic.json"},
+    {"id": "hetero-logreg", "file": "../fixtures/v3/v3-ct-hetero-logreg.json"},
+    {"id": "synthetic", "file": "bases/synthetic.json"},
 ]
 
-# (id, schema_version, base id, mutate(doc), expected error substring)
+# (id, base id, mutate(doc), expected error substring)
 MUTATIONS = []
 
 
-def mut(id, schema, base, fn, expect):
+def mut(id, base, fn, expect):
     MUTATIONS.append(
-        {"id": id, "schema_version": schema, "base": base, "file": f"mutations/{id}.json", "expect_error_contains": expect, "_fn": fn}
+        {"id": id, "base": base, "file": f"mutations/{id}.json", "expect_error_contains": expect, "_fn": fn}
     )
 
 
 def v3_mutations():
     syn = "synthetic"
-    mut("unsupported-schema-version", 3, syn, lambda d: d.update(schema_version=2), "artifact: unsupported pipeline schema version")
-    mut("bad-provenance", 3, syn, lambda d: d.update(source="xgboost"), "artifact: invalid provenance")
-    mut("empty-feature-list", 3, syn, lambda d: d.update(features=[]), "artifact: empty feature list")
-    mut("duplicate-feature-name", 3, syn, lambda d: d["features"].__setitem__(1, d["features"][0]), "artifact: duplicate feature name")
-    mut("input-kind-count-mismatch", 3, syn, lambda d: d.update(input_kinds=["numeric", "numeric"]), "artifact: input kind count mismatch")
-    mut("unsupported-input-kind", 3, syn, lambda d: d["input_kinds"].__setitem__(2, "ordinal"), "artifact: unsupported input kind")
-    mut("step-input-dimension-mismatch", 3, syn, lambda d: d["steps"][0].update(n_features_in=3), "artifact: step input dimension mismatch")
-    mut("unsupported-step-kind", 3, syn, lambda d: d["steps"][0].update(kind="mystery"), "artifact: unsupported pipeline step kind")
+    mut("unsupported-schema-version", syn, lambda d: d.update(schema_version=2), "artifact: unsupported pipeline schema version")
+    mut("bad-provenance", syn, lambda d: d.update(source="xgboost"), "artifact: invalid provenance")
+    mut("empty-feature-list", syn, lambda d: d.update(features=[]), "artifact: empty feature list")
+    mut("duplicate-feature-name", syn, lambda d: d["features"].__setitem__(1, d["features"][0]), "artifact: duplicate feature name")
+    mut("input-kind-count-mismatch", syn, lambda d: d.update(input_kinds=["numeric", "numeric"]), "artifact: input kind count mismatch")
+    mut("unsupported-input-kind", syn, lambda d: d["input_kinds"].__setitem__(2, "ordinal"), "artifact: unsupported input kind")
+    mut("step-input-dimension-mismatch", syn, lambda d: d["steps"][0].update(n_features_in=3), "artifact: step input dimension mismatch")
+    mut("unsupported-step-kind", syn, lambda d: d["steps"][0].update(kind="mystery"), "artifact: unsupported pipeline step kind")
 
     def zero_scale(d):
         d["steps"][0]["column_transformer"]["branches"][0]["steps"][0]["scaler"]["scales"][0] = 0.0
 
-    mut("invalid-scaler-parameters", 3, syn, zero_scale, "artifact: invalid scaler parameters")
+    mut("invalid-scaler-parameters", syn, zero_scale, "artifact: invalid scaler parameters")
 
     def scaler_on_categorical(d):
         d["steps"] = [
@@ -147,49 +147,49 @@ def v3_mutations():
         ]
         d["estimator"]["n_features_in"] = 4
 
-    mut("scaler-on-categorical-input", 3, syn, scaler_on_categorical, "artifact: scaler on categorical input")
+    mut("scaler-on-categorical-input", syn, scaler_on_categorical, "artifact: scaler on categorical input")
 
     def remainder_wrong_order(d):
         d["steps"][0]["column_transformer"]["remainder_columns"] = [2]
 
-    mut("remainder-not-ordered-complement", 3, syn, remainder_wrong_order, "artifact: remainder columns are not the ordered branch complement")
+    mut("remainder-not-ordered-complement", syn, remainder_wrong_order, "artifact: remainder columns are not the ordered branch complement")
 
     def remainder_wrong_set(d):
         d["steps"][0]["column_transformer"]["remainder_columns"] = [0, 3]
 
-    mut("remainder-not-complement", 3, syn, remainder_wrong_set, "artifact: remainder columns are not the branch complement")
+    mut("remainder-not-complement", syn, remainder_wrong_set, "artifact: remainder columns are not the branch complement")
 
     def terminal_not_numeric(d):
         d["steps"] = []
         d["estimator"]["n_features_in"] = 4
         d["estimator"]["weights"] = [[1.0, 0.0, 0.0, 1.0]]
 
-    mut("terminal-estimator-input-not-numeric", 3, syn, terminal_not_numeric, "artifact: terminal estimator input is not numeric")
+    mut("terminal-estimator-input-not-numeric", syn, terminal_not_numeric, "artifact: terminal estimator input is not numeric")
 
     def ohe_zero_width(d):
         ohe = d["steps"][0]["column_transformer"]["branches"][1]["steps"][1]["one_hot"]
         ohe["columns"][0]["strings"] = ["x"]
         ohe["drop"] = "first"
 
-    mut("one-hot-zero-width", 3, syn, ohe_zero_width, "artifact: one-hot output has zero width")
+    mut("one-hot-zero-width", syn, ohe_zero_width, "artifact: one-hot output has zero width")
 
-    mut("unsupported-estimator", 3, syn, lambda d: d["estimator"].update(kind="svm"), "artifact: unsupported estimator")
-    mut("estimator-input-dimension-mismatch", 3, syn, lambda d: d["estimator"].update(n_features_in=99), "artifact: estimator input dimension mismatch")
+    mut("unsupported-estimator", syn, lambda d: d["estimator"].update(kind="svm"), "artifact: unsupported estimator")
+    mut("estimator-input-dimension-mismatch", syn, lambda d: d["estimator"].update(n_features_in=99), "artifact: estimator input dimension mismatch")
 
     def nested_ct(d):
         d["steps"][0]["column_transformer"]["branches"][0]["steps"].append(
             {"kind": "column_transformer", "n_features_in": 2, "n_features_out": 2, "column_transformer": {"branches": [], "remainder": "drop", "remainder_columns": []}}
         )
 
-    mut("nested-column-transformer", 3, syn, nested_ct, "artifact: nested column transformer")
+    mut("nested-column-transformer", syn, nested_ct, "artifact: nested column transformer")
 
     def passthrough_categorical(d):
         branch = d["steps"][0]["column_transformer"]["branches"][1]
         branch["mode"] = "passthrough"
         branch["steps"] = []
 
-    mut("passthrough-branch-on-categorical", 3, syn, passthrough_categorical, "artifact: passthrough branch on categorical input")
-    mut("real-fixture-bad-provenance", 3, "hetero-logreg", lambda d: d.update(source="other"), "artifact: invalid provenance")
+    mut("passthrough-branch-on-categorical", syn, passthrough_categorical, "artifact: passthrough branch on categorical input")
+    mut("real-fixture-bad-provenance", "hetero-logreg", lambda d: d.update(source="other"), "artifact: invalid provenance")
 
 
 def main():
@@ -200,12 +200,12 @@ def main():
     (OUT / "mutations").mkdir(parents=True, exist_ok=True)
     (OUT / "bases" / "synthetic.json").write_text(json.dumps(bases["synthetic"], indent=2) + "\n")
 
-    catalog = {"schema": 1, "bases": [{k: b[k] for k in ("id", "schema_version", "file")} for b in BASES], "mutations": []}
+    catalog = {"schema": 1, "bases": [{k: b[k] for k in ("id", "file")} for b in BASES], "mutations": []}
     for m in MUTATIONS:
         doc = copy.deepcopy(bases[m["base"]])
         m["_fn"](doc)
         (OUT / m["file"]).write_text(json.dumps(doc, indent=2) + "\n")
-        catalog["mutations"].append({k: m[k] for k in ("id", "schema_version", "file", "expect_error_contains")})
+        catalog["mutations"].append({k: m[k] for k in ("id", "file", "expect_error_contains")})
 
     (OUT / "invalid_mutations.json").write_text(json.dumps(catalog, indent=2) + "\n")
     print(f"wrote {len(catalog['bases'])} bases and {len(catalog['mutations'])} mutations under {OUT.relative_to(ROOT)}")

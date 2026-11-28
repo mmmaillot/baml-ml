@@ -19,6 +19,61 @@ function BatchCells(input: TabularBatchInput) -> Cell[][] {
 }
 
 
+// Numeric fast path: keep the dense float matrix from the wire end to end
+// (null decodes to NaN = missing); no Cell boxing. Wire floats are finite by
+// decoder construction, strings are rejected per column.
+
+function BatchRowsNumeric(input: TabularBatchInput, n: int) -> MatrixResult {
+  let rows = input.rows;
+  if (rows.length() == 0) { return MatrixResult { ok: false, value: [], error: "matrix has no rows" }; }
+  let cols = rows[0].length();
+  if (cols == 0) { return MatrixResult { ok: false, value: [], error: "matrix has zero columns" }; }
+  for (let i = 1; i < rows.length(); i += 1) {
+    if (rows[i].length() != cols) { return MatrixResult { ok: false, value: [], error: "matrix is ragged: rows have different lengths" }; }
+  }
+  if (cols != n) { return MatrixResult { ok: false, value: [], error: "feature count differs from artifact" }; }
+  let out: float[][] = [];
+  for (let i = 0; i < rows.length(); i += 1) {
+    let row: float[] = [];
+    for (let j = 0; j < cols; j += 1) {
+      let v = rows[i][j];
+      if (v is string) { return MatrixResult { ok: false, value: [], error: "string value in numeric column " + j.to_string() }; }
+      if (v == null) { row.push(float.nan()); } else { row.push(v); }
+    }
+    out.push(row);
+  }
+  MatrixResult { ok: true, value: out, error: "" }
+}
+
+
+// Programmatic numeric input (float[][] with NaN = missing) validated before
+// execution; +-inf is rejected, NaN stays the missing marker.
+
+function ValidateNumericInput(x: float[][], n: int) -> string {
+  if (x.length() == 0) { return "matrix has no rows"; }
+  let cols = x[0].length();
+  if (cols == 0) { return "matrix has zero columns"; }
+  for (let i = 1; i < x.length(); i += 1) {
+    if (x[i].length() != cols) { return "matrix is ragged: rows have different lengths"; }
+  }
+  if (cols != n) { return "feature count differs from artifact"; }
+  for (let i = 0; i < x.length(); i += 1) {
+    for (let j = 0; j < cols; j += 1) {
+      if (!IsNaN(x[i][j]) && !IsFinite(x[i][j])) { return "non-finite value in numeric column " + j.to_string(); }
+    }
+  }
+  ""
+}
+
+
+function AllNumericKinds(kinds: ColumnKind[]) -> bool {
+  for (let kind in kinds) {
+    if (kind != ColumnKind.Numeric) { return false; }
+  }
+  true
+}
+
+
 class ColumnTransformerBranch {
   name string
   columns int[]

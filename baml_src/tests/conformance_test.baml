@@ -6,13 +6,11 @@
 
 class ConformanceBase {
   id string
-  schema_version int
   file string
 }
 
 class ConformanceMutation {
   id string
-  schema_version int
   file string
   expect_error_contains string
 }
@@ -35,8 +33,9 @@ function Contains(haystack: string, needle: string) -> bool {
   haystack.split(needle).length() > 1
 }
 
-function ValidateBySchema(schema_version: int, raw: string) -> string {
-  if (schema_version != 3) { return "artifact: unsupported pipeline schema version"; }
+// Every catalog entry goes through the single canonical validator and loader.
+
+function ValidateArtifact(raw: string) -> string {
   PipelineArtifactError(DecodePipelineArtifact(raw))
 }
 
@@ -48,10 +47,7 @@ function LoadCanonical(raw: string) -> string {
 // "loaded" on success, otherwise the InvalidArgument message. Any other
 // exception type does not match the catch arm and fails the test outright.
 
-function LoadMessageBySchema(schema_version: int, raw: string) -> string {
-  if (schema_version != 3) {
-    return "artifact: unsupported pipeline schema version";
-  }
+function LoadMessage(raw: string) -> string {
   LoadCanonical(raw) catch (e) {
     let a: baml.errors.InvalidArgument => a.message,
   }
@@ -64,9 +60,9 @@ test "conformance_bases_validate_clean_and_load" {
   let failures: string[] = [];
   for (let b in catalog.bases) {
     let raw = baml.fs.read(ConformancePath(b.file));
-    let err = ValidateBySchema(b.schema_version, raw);
+    let err = ValidateArtifact(raw);
     if (err != "") { failures.push(b.id + " validator: " + err); }
-    let load_msg = LoadMessageBySchema(b.schema_version, raw);
+    let load_msg = LoadMessage(raw);
     if (load_msg != "loaded") { failures.push(b.id + " load error: " + load_msg); }
   }
   assert.equal(failures, [])
@@ -78,9 +74,9 @@ test "conformance_invalid_mutations_rejected_at_validate_and_load" {
   let failures: string[] = [];
   for (let m in catalog.mutations) {
     let raw = baml.fs.read(ConformancePath(m.file));
-    let err = ValidateBySchema(m.schema_version, raw);
+    let err = ValidateArtifact(raw);
     if (!Contains(err, m.expect_error_contains)) { failures.push(m.id + " validator: " + err); }
-    let load_msg = LoadMessageBySchema(m.schema_version, raw);
+    let load_msg = LoadMessage(raw);
     if (load_msg == "loaded") { failures.push(m.id + " loaded despite invalid mutation"); }
     else if (!Contains(load_msg, m.expect_error_contains)) { failures.push(m.id + " load error: " + load_msg); }
   }

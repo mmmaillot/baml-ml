@@ -3,127 +3,106 @@
   "bases": [
     {
       "id": "hetero-logreg",
-      "schema_version": 3,
       "file": "../fixtures/v3/v3-ct-hetero-logreg.json"
     },
     {
       "id": "synthetic",
-      "schema_version": 3,
       "file": "bases/synthetic.json"
     }
   ],
   "mutations": [
     {
       "id": "unsupported-schema-version",
-      "schema_version": 3,
       "file": "mutations/unsupported-schema-version.json",
       "expect_error_contains": "artifact: unsupported pipeline schema version"
     },
     {
       "id": "bad-provenance",
-      "schema_version": 3,
       "file": "mutations/bad-provenance.json",
       "expect_error_contains": "artifact: invalid provenance"
     },
     {
       "id": "empty-feature-list",
-      "schema_version": 3,
       "file": "mutations/empty-feature-list.json",
       "expect_error_contains": "artifact: empty feature list"
     },
     {
       "id": "duplicate-feature-name",
-      "schema_version": 3,
       "file": "mutations/duplicate-feature-name.json",
       "expect_error_contains": "artifact: duplicate feature name"
     },
     {
       "id": "input-kind-count-mismatch",
-      "schema_version": 3,
       "file": "mutations/input-kind-count-mismatch.json",
       "expect_error_contains": "artifact: input kind count mismatch"
     },
     {
       "id": "unsupported-input-kind",
-      "schema_version": 3,
       "file": "mutations/unsupported-input-kind.json",
       "expect_error_contains": "artifact: unsupported input kind"
     },
     {
       "id": "step-input-dimension-mismatch",
-      "schema_version": 3,
       "file": "mutations/step-input-dimension-mismatch.json",
       "expect_error_contains": "artifact: step input dimension mismatch"
     },
     {
       "id": "unsupported-step-kind",
-      "schema_version": 3,
       "file": "mutations/unsupported-step-kind.json",
       "expect_error_contains": "artifact: unsupported pipeline step kind"
     },
     {
       "id": "invalid-scaler-parameters",
-      "schema_version": 3,
       "file": "mutations/invalid-scaler-parameters.json",
       "expect_error_contains": "artifact: invalid scaler parameters"
     },
     {
       "id": "scaler-on-categorical-input",
-      "schema_version": 3,
       "file": "mutations/scaler-on-categorical-input.json",
       "expect_error_contains": "artifact: scaler on categorical input"
     },
     {
       "id": "remainder-not-ordered-complement",
-      "schema_version": 3,
       "file": "mutations/remainder-not-ordered-complement.json",
       "expect_error_contains": "artifact: remainder columns are not the ordered branch complement"
     },
     {
       "id": "remainder-not-complement",
-      "schema_version": 3,
       "file": "mutations/remainder-not-complement.json",
       "expect_error_contains": "artifact: remainder columns are not the branch complement"
     },
     {
       "id": "terminal-estimator-input-not-numeric",
-      "schema_version": 3,
       "file": "mutations/terminal-estimator-input-not-numeric.json",
       "expect_error_contains": "artifact: terminal estimator input is not numeric"
     },
     {
       "id": "one-hot-zero-width",
-      "schema_version": 3,
       "file": "mutations/one-hot-zero-width.json",
       "expect_error_contains": "artifact: one-hot output has zero width"
     },
     {
       "id": "unsupported-estimator",
-      "schema_version": 3,
       "file": "mutations/unsupported-estimator.json",
       "expect_error_contains": "artifact: unsupported estimator"
     },
     {
       "id": "estimator-input-dimension-mismatch",
-      "schema_version": 3,
       "file": "mutations/estimator-input-dimension-mismatch.json",
       "expect_error_contains": "artifact: estimator input dimension mismatch"
     },
     {
       "id": "nested-column-transformer",
-      "schema_version": 3,
       "file": "mutations/nested-column-transformer.json",
       "expect_error_contains": "artifact: nested column transformer"
     },
     {
       "id": "passthrough-branch-on-categorical",
-      "schema_version": 3,
       "file": "mutations/passthrough-branch-on-categorical.json",
       "expect_error_contains": "artifact: passthrough branch on categorical input"
     },
     {
       "id": "real-fixture-bad-provenance",
-      "schema_version": 3,
       "file": "mutations/real-fixture-bad-provenance.json",
       "expect_error_contains": "artifact: invalid provenance"
     }

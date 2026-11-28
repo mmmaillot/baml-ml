@@ -94,14 +94,22 @@ function RunPipelineBatch(raw_model: string, raw_input: string, operation: Opera
   let opts = ObservationOptions(mode);
   let a = PreparePipelineArtifact(raw_model, $trace = if (mode == ObservationMode.Full) { trace.span(inputs = false, output = false) } else { opts });
   let input = baml.json.decode<TabularBatchInput>(raw_input);
-  let cells = BatchCells(input);
   let m = BuildLoadedPipeline(a, mode, adaptive);
+  // Numeric-only artifacts keep the dense float matrix from the wire (null ->
+  // NaN); heterogeneous artifacts go through the cell matrix.
+  let execution: ExecutionInput = if (AllNumericKinds(ColumnKindsOf(a))) {
+    let r = BatchRowsNumeric(input, a.features.length());
+    if (!r.ok) { throw baml.errors.InvalidArgument { message: r.error }; }
+    NumericExecutionInput { rows: r.value }
+  } else {
+    BatchCells(input)
+  };
   if (operation == Operation.PredictProba) {
-    let r = m.predict_proba(cells, input.features);
+    let r = m.predict_proba(execution, input.features);
     FailOnHandleError(r.ok, r.error);
     return BatchOutputOf(a.model_id, a.estimator.kind, operation, a.estimator.classes, r.probs);
   }
-  let r = m.predict(cells, input.features);
+  let r = m.predict(execution, input.features);
   FailOnHandleError(r.ok, r.error);
   if (a.estimator.kind == "linear") {
     return BatchOutputOf(a.model_id, a.estimator.kind, operation, [], r.values);
