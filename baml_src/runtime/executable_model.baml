@@ -107,11 +107,12 @@ function ExecutablePipeline(a: FittedPipelineArtifact) -> ExecutableModel {
             signals: AdaptiveRowSignals[]?,
         ) -> ExecutionResult {
             let cells = if (input is NumericExecutionInput) { NumericCells(input.rows) } else { input };
-            let err = ValidatePipelineInput(cells, a);
+            let kinds = ColumnKindsOf(a);
+            let err = ValidatePipelineInput(cells, kinds);
             if (err != "") {
                 throw InferenceFailure { stage: "input_validation", message: err };
             }
-            let batch = InitialPipelineBatch(a, cells);
+            let batch = InitialPipelineBatch(cells, kinds);
             let opts = ObservationOptions(mode);
             let exec = PipelineExecution { z_abs_max: null };
             let out = RunPipelineSteps(batch, a, opts, exec);
