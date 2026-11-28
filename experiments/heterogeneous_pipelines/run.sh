@@ -127,7 +127,11 @@ jq -e -L "$ROOT/scripts" '
   (rows("AdaptiveSummary")|length==1) and
   (rows("EscalatedRow") as $er | ($er|length==2) and ([$er[]|select(.escalated==true and .trigger_reasons=="missing_input" and (.row_index==0 or .row_index==1))]|length==2)) and
   (rows("PipelineModelLoaded")|length==2) and
-  (rows("ObservedForestTraversal")|length==3)
+  (rows("ObservedForestTraversal")|length==3) and
+  # The Full replay with a null city must reach the string imputer on the mixed track.
+  (rows("ObservedImputeStep") | map(select(.branch_name=="cat" and .input_args!=null)) |
+    length==2 and all(.input_args.batch.kind["$variant"]=="MixedCells" and .output_value.kind["$variant"]=="MixedCells") and
+    any(.input_args.batch.cells[0][0].kind=="null"))
 ' "$OUT/adaptive/spans.json" || { cat "$OUT/adaptive/spans.json"; exit 1; }
 # Shadow: champion/challenger roles, selective Full replays, summary metadata.
 jq -e -L "$ROOT/scripts" '
