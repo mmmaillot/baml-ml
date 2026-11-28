@@ -132,7 +132,7 @@ Validated against **scikit-learn 1.8.0**:
 - **Observation modes**: `Semantic` (default metadata-only spans), `Timing` (aggregate profiler), `Full` (all stage payloads + one-time model snapshot), `Adaptive` (selective row-level `Full` replay with lazy snapshot and `max_escalated_rows` cap), and `BAML_TELEMETRY=off`.
 - **Standalone CLI**: `predict` and same-family `shadow` (champion/challenger comparison with challenger inference-failure isolation).
 
-See the [artifact contract](artifacts/README.md), [tree inference ADR](docs/architecture/tree-inference.md), [flexible pipelines & forests ADR](docs/architecture/flexible-pipelines-and-forests.md), [observation contract v1](docs/architecture/observation-contract.md), and [adaptive & shadow ADR](docs/architecture/adaptive-shadow-observation.md) for exact restrictions and export instructions. Unsupported variants are explicitly rejected rather than silently approximated.
+See the [architecture overview](docs/architecture/OVERVIEW.md) (five unidirectional layers, invariants, extension playbooks), the [artifact contract](artifacts/README.md) (canonical sklearn exporter API: `export_artifact` / `write_artifact_json` from `artifacts/export_sklearn.py`), the [tree inference ADR](docs/architecture/tree-inference.md), [flexible pipelines & forests ADR](docs/architecture/flexible-pipelines-and-forests.md), [observation contract v1](docs/architecture/observation-contract.md), and [adaptive & shadow ADR](docs/architecture/adaptive-shadow-observation.md) for exact restrictions and export instructions. Unsupported variants are explicitly rejected rather than silently approximated.
 
 ## Benchmarks
 

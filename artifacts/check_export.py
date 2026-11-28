@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import numpy as np
 from sklearn.pipeline import make_pipeline, Pipeline
@@ -9,7 +10,13 @@ from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
-from export_sklearn import export_pipeline, export_pipeline_v3
+from export_sklearn import (
+    export_pipeline,
+    export_pipeline_v3,
+    export_artifact,
+    write_artifact_json,
+    write_artifact_v3,
+)
 
 folder = Path(sys.argv[1])
 frozen = Path(__file__).parent / "fixtures"
@@ -276,4 +283,95 @@ except ValueError:
     pass
 else:
     raise AssertionError("zero-width one-hot encoder exported")
+# #85: bare supported preprocessors inside ColumnTransformer branches normalize
+# to 1-step mode="pipeline" branches, with a wire artifact identical to the
+# equivalent make_pipeline(...) branches; unsupported bare transformers stay
+# rejected.
+ct_bare = make_pipeline(ColumnTransformer(
+    [("num", StandardScaler(), [0, 1]),
+     ("cat", OneHotEncoder(sparse_output=False), [2])], remainder="drop"),
+    LogisticRegression(max_iter=1000)).fit(xh, yh)
+ct_pipe = make_pipeline(ColumnTransformer(
+    [("num", make_pipeline(StandardScaler()), [0, 1]),
+     ("cat", make_pipeline(OneHotEncoder(sparse_output=False)), [2])], remainder="drop"),
+    LogisticRegression(max_iter=1000)).fit(xh, yh)
+a_bare = export_pipeline_v3(ct_bare, ["age", "income", "c"])
+a_pipe = export_pipeline_v3(ct_pipe, ["age", "income", "c"])
+ab, ap = dict(a_bare), dict(a_pipe)
+ab.pop("model_id")
+ap.pop("model_id")
+ew_b = ab["estimator"].pop("weights")
+ew_p = ap["estimator"].pop("weights")
+ei_b = ab["estimator"].pop("intercepts")
+ei_p = ap["estimator"].pop("intercepts")
+assert ab == ap
+np.testing.assert_allclose(ew_b, ew_p, rtol=1e-9, atol=1e-12)
+np.testing.assert_allclose(ei_b, ei_p, rtol=1e-9, atol=1e-12)
+branches = a_bare["steps"][0]["column_transformer"]["branches"]
+assert branches[0]["mode"] == "pipeline" and len(branches[0]["steps"]) == 1
+assert branches[0]["steps"][0]["kind"] == "standard_scaler"
+assert branches[1]["mode"] == "pipeline" and branches[1]["steps"][0]["kind"] == "one_hot_encoder"
+assert a_bare["input_kinds"] == ["numeric", "numeric", "categorical"]
+rejects_ct(transformers=[("n", MinMaxScaler(), [0, 1])], remainder="drop")  # unsupported bare transformer
+
+ct_duplicate = make_pipeline(
+    ColumnTransformer([("num", StandardScaler(), [0, 0])], remainder="drop"),
+    LogisticRegression(max_iter=1000),
+).fit(xh, yh)
+try:
+    export_artifact(ct_duplicate, ["age", "income", "c"])
+except ValueError as exc:
+    assert str(exc) == "overlapping branch columns"
+else:
+    raise AssertionError("duplicate positions in a ColumnTransformer branch were exported")
+
+# #85: input_kinds inference walks the whole chain (bare one-hot branch plus a
+# following scaler step), not only pre[0].
+xmix = np.array([[25.0, "paris"], [40.0, "lyon"], [52.0, "berlin"],
+                 [33.0, "madrid"], [61.0, "paris"], [28.0, "lyon"]], dtype=object)
+ct_chain = make_pipeline(
+    ColumnTransformer([("cat", OneHotEncoder(sparse_output=False), [1])], remainder="passthrough"),
+    StandardScaler(), LogisticRegression(max_iter=1000)).fit(xmix, yh)
+a = export_pipeline_v3(ct_chain, ["age", "c"])
+assert a["input_kinds"] == ["numeric", "categorical"]
+assert a["steps"][0]["column_transformer"]["branches"][0]["mode"] == "pipeline"
+assert a["steps"][0]["n_features_out"] == 4 + 1
+assert a["steps"][1]["kind"] == "standard_scaler"
+assert a["estimator"]["n_features_in"] == 5
+
+# #85: canonical versionless API is identical to the legacy v3 aliases.
+a_canon = export_artifact(ct_model, ["age", "income", "c"])
+assert a_canon == export_pipeline_v3(ct_model, ["age", "income", "c"])
+assert export_artifact(ct_model, ["age", "income", "c"],
+                       input_kinds=["numeric", "numeric", "categorical"]) == a_canon
+import os
+import tempfile
+with tempfile.TemporaryDirectory() as td:
+    p1 = os.path.join(td, "a.json")
+    p2 = os.path.join(td, "b.json")
+    write_artifact_json(ct_model, ["age", "income", "c"], p1)
+    write_artifact_v3(ct_model, ["age", "income", "c"], p2)
+    with open(p1, "rb") as f1, open(p2, "rb") as f2:
+        assert f1.read() == f2.read()
+    with open(p1) as f1:
+        assert json.load(f1) == a_canon
+    previous_artifact = Path(p1).read_bytes()
+    try:
+        write_artifact_json(None, ["age", "income", "c"], p1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid pipeline was written")
+    assert Path(p1).read_bytes() == previous_artifact
+
+# Importing from the repository root is also supported by the facade.
+subprocess.run(
+    [
+        sys.executable, "-E", "-c",
+        "from artifacts.export_sklearn import export_artifact, export_pipeline_v3, export_pipeline; "
+        "assert export_artifact is export_pipeline_v3 and callable(export_pipeline)",
+    ],
+    cwd=Path(__file__).resolve().parents[1],
+    check=True,
+)
 print("Exporter contract and regenerated reference fixtures passed.")

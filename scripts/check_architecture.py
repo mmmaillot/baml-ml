@@ -8,7 +8,9 @@ Fails if:
    references the trace machinery ($trace directives, @trace.* annotations,
    trace.<module member> calls/types) or ObservationMode — comments and
    ordinary field names are not matched;
-2. any file under baml_src/ has a _v<digit> version suffix in its name;
+2. any file under baml_src/ or any Python module under artifacts/baml_ml_export/
+   has a _v<digit> version suffix in its name (schema_version is wire data
+   only, never a module/file name);
 3. any non-test .baml file exceeds 300 lines — "test" uses the same
    classification as scripts/stage_runtime.sh (a tests/ path component or a
    *_test.baml name), so the LOC limit and the packaged source set agree;
@@ -23,6 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "baml_src"
+EXPORT_PACKAGE = ROOT / "artifacts" / "baml_ml_export"
 
 MAX_NON_TEST_LOC = 300
 LAYERS = ("kernels", "contracts", "observability", "runtime", "surface", "tests")
@@ -86,6 +89,11 @@ PUBLIC_API = ["predict", "shadow", "RunBatch", "RunShadow"]
 
 def iter_baml_files():
     yield from sorted(SRC.rglob("*.baml"))
+
+
+def iter_export_py_files():
+    if EXPORT_PACKAGE.is_dir():
+        yield from sorted(EXPORT_PACKAGE.rglob("*.py"))
 
 
 def is_test_file(rel_parts, stem):
@@ -162,6 +170,12 @@ def main():
             errors.append(
                 f"{rel_path}: {len(text.splitlines())} lines exceeds the {MAX_NON_TEST_LOC}-line limit for non-test files"
             )
+    export_modules = list(iter_export_py_files())
+    for path in export_modules:
+        if VERSION_SUFFIX_RE.search(path.stem):
+            errors.append(
+                f"{path.relative_to(ROOT)}: version suffix in module name (use domain names, schema_version is wire data only)"
+            )
     check_required_functions(errors)
     if errors:
         for error in errors:
@@ -169,7 +183,8 @@ def main():
         print(f"check_architecture: {len(errors)} violation(s)", file=sys.stderr)
         return 1
     files = list(iter_baml_files())
-    print(f"check_architecture: OK ({len(files)} .baml files, layers {'/ '.join(LAYERS)}/)")
+    print(f"check_architecture: OK ({len(files)} .baml files, layers {'/ '.join(LAYERS)}/, "
+          f"{len(export_modules)} exporter modules in artifacts/baml_ml_export/)")
     return 0
 
 

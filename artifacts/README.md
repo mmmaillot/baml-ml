@@ -46,21 +46,32 @@ The existing checked stateless PredictImported* wrappers remain available for
 caller-owned mutable artifacts. Handles are live within a single BAML engine
 execution; cross-process persistence and host SDKs are not provided. The standalone executable loads one model per batch job.
 
-## Schema v3: arbitrary-length heterogeneous pipelines (#73-#76)
+## Schema v3: arbitrary-length heterogeneous pipelines (#73-#76, #85)
 
-`export_pipeline_v3(pipeline, features, input_kinds=None)` (or
-`write_artifact_v3`) exports any `sklearn.pipeline.Pipeline` with `0..N`
-supported preprocessing steps followed by one supported estimator
-(`LinearRegression`, `LogisticRegression`, `DecisionTreeClassifier`,
-`RandomForestClassifier`) into `schema_version = 3`. Supported steps:
+The exporter is the `baml_ml_export/` package (`pipeline.py` canonical export,
+`registry.py` dispatch tables, `type_inference.py` input-kind inference,
+`preprocessors.py`, `estimators.py`, and `legacy.py` for the frozen schema 1
+& 2 contract), re-exported by the `export_sklearn.py` facade. The canonical
+API is `export_artifact(pipeline, features, input_kinds=None)` (or
+`write_artifact_json(pipeline, features, path, input_kinds=None)`); it exports
+any `sklearn.pipeline.Pipeline` with `0..N` supported preprocessing steps
+followed by one supported estimator (`LinearRegression`, `LogisticRegression`,
+`DecisionTreeClassifier`, `RandomForestClassifier`) into `schema_version = 3`.
+`export_pipeline_v3` / `write_artifact_v3` remain as backward-compatible
+aliases. Supported steps:
 `SimpleImputer` (numeric `mean`/`median`/`most_frequent`/`constant` on finite
 float64 statistics, or categorical `most_frequent`/`constant` string fills),
 dense `StandardScaler`, dense `OneHotEncoder` (string or signed-integer
 categories, `handle_unknown` `error`/`ignore`, `drop` `null`/`first`/`if_binary`)
 and `ColumnTransformer` (named branches over explicit column indices with
-`drop`/`passthrough`/sub-pipelines, resolved `remainder`; sparse outputs,
-`transformer_weights`, nested transformers and callable selectors are
-rejected). The artifact carries an ordered `steps` list with explicit per-step
+`drop`/`passthrough`/sub-pipelines or a bare supported preprocessor — e.g.
+`("num", StandardScaler(), [0, 1])` — normalized at export time into a
+1-step `mode = "pipeline"` branch, while an identity `FunctionTransformer`
+stays rejected; resolved `remainder`; sparse outputs, `transformer_weights`,
+nested transformers and callable selectors are rejected). When `input_kinds`
+is omitted, the exporter infers kinds while columns still map to the raw
+inputs, then validates their propagation across the full preprocessing chain.
+The artifact carries an ordered `steps` list with explicit per-step
 `n_features_in`/`n_features_out` (validated as a chain once at load time,
 together with the terminal `estimator.n_features_in`), the input `features`
 and per-column `input_kinds` (`numeric`|`categorical`). Batch rows are
@@ -92,8 +103,11 @@ form, so those mutations are exercised in memory in the test file.
 
 ## Export and run
 
-In the sklearn training environment, import export_sklearn.write_artifact,
-then call write_artifact(fitted_pipeline, feature_names, output_path).
+In the sklearn training environment, import the `export_sklearn` facade and
+call the canonical API: `write_artifact_json(fitted_pipeline, feature_names,
+output_path)` (schema 3), or `export_artifact(...)` for the in-memory dict.
+`write_artifact` / `export_pipeline` remain for the frozen schema 1 & 2
+fixtures.
 
 To regenerate independent references (manual):
 
