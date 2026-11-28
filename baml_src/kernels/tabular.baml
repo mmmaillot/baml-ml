@@ -93,9 +93,8 @@ function SubDenseRow(row: float[], columns: int[]) -> float[] {
   out
 }
 
-// Slice the selected columns of every row. From a dense parent this is a
-// zero-copy-of-cells dense slice; from a mixed parent the slice runs dense
-// when no string cell is selected (numeric branch), else stays mixed.
+// Keep the parent's storage track when slicing. A categorical slice may
+// contain only nulls in a batch or replay and still need string imputation.
 
 function SliceBatch(b: TabularBatch, columns: int[]) -> TabularBatch {
   if (b.kind == StorageKind.DenseFloat) {
@@ -106,25 +105,10 @@ function SliceBatch(b: TabularBatch, columns: int[]) -> TabularBatch {
     return DenseBatch(out);
   }
   let cells: Cell[][] = [];
-  let has_string = false;
   for (let i = 0; i < b.cells.length(); i += 1) {
-    let row = SubRow(b.cells[i], columns);
-    for (let j = 0; j < row.length(); j += 1) {
-      if (row[j].kind == "string") { has_string = true; }
-    }
-    cells.push(row);
+    cells.push(SubRow(b.cells[i], columns));
   }
-  if (has_string) { return MixedBatch(cells); }
-  let x: float[][] = [];
-  for (let i = 0; i < cells.length(); i += 1) {
-    let row: float[] = [];
-    for (let j = 0; j < cells[i].length(); j += 1) {
-      let c = cells[i][j];
-      if (c.kind == "null") { row.push(float.nan()); } else { row.push(c.num); }
-    }
-    x.push(row);
-  }
-  DenseBatch(x)
+  MixedBatch(cells)
 }
 
 
