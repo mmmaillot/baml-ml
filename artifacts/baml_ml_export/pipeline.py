@@ -57,6 +57,7 @@ def export_artifact(pipeline, features, input_kinds=None):
 
 def write_artifact_json(pipeline, features, path, input_kinds=None):
     """Export a pipeline and write the schema v3 artifact JSON to `path`."""
+    artifact = export_artifact(pipeline, features, input_kinds)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(export_artifact(pipeline, features, input_kinds), f, indent=2, allow_nan=False)
+        json.dump(artifact, f, indent=2, allow_nan=False)
         f.write("\n")
