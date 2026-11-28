@@ -3,9 +3,11 @@
 The training environment exports data only; BAML performs inference. No
 pickle/joblib execution, optimizer, or training dependency in the runtime.
 
-There is exactly one artifact format: the canonical versionless pipeline
-contract (`schema_version = 3` on the wire). All loaders, the CLI, the Shadow
-engine and the Python exporter operate on it.
+There is exactly one artifact format for the `0.x` project: the canonical
+versionless pipeline contract with typed inference operators (no
+`schema_version` field on the wire). All loaders, the CLI, the Shadow engine
+and the Python exporter operate on it; exporter and packaged runtime ship
+from the same revision, so artifacts and binaries are regenerated together.
 
 ## Supported scope
 
@@ -28,11 +30,18 @@ engine and the Python exporter operate on it.
   versions require compatibility validation. Unsupported variants must be
   rejected, not silently approximated.
 
-The JSON contract carries `schema_version`, provenance (`source`,
-`source_version`, `model_id`), ordered feature names, per-column `input_kinds`
-(`numeric`|`categorical`), an ordered `steps` list with explicit per-step
-`n_features_in`/`n_features_out`, and one terminal `estimator` whose
-`n_features_in` closes the chain. All parameters must be finite. Batch rows are
+The JSON envelope carries provenance (`source`, `source_version`, `model_id`),
+ordered feature names, per-column `input_kinds` (`numeric`|`categorical`), an
+ordered `steps` list and one terminal `estimator`. Every step and the estimator
+is a typed operator: a `kind` tag, explicit `n_features_in`/`n_features_out`, and
+an operation-specific `state` payload (`SimpleImputerStep`/`ScalerStep`/
+`OneHotEncoderStep`/`ColumnTransformerStep` for steps; `LinearState`/
+`LogisticState`/`TreeState`/`ForestState` for the estimator) instead of
+optional-field bags. Wire field sets are exact: unknown or missing fields,
+unknown kinds and `kind`/`state` mismatches are rejected at load. Column
+transformer branch steps use the non-recursive atomic step type, so a nested
+`ColumnTransformer` is rejected by type construction as well as validation.
+All parameters must be finite. Batch rows are
 `(float | string | null)[][]` validated per column. For binary logits, a single
 score z maps to [0,z] so softmax gives sigmoid. Imported labels use decision
 scores, not rounded probabilities; ties select the first class. Overflow is

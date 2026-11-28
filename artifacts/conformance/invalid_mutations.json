@@ -12,9 +12,19 @@
   ],
   "mutations": [
     {
-      "id": "unsupported-schema-version",
-      "file": "mutations/unsupported-schema-version.json",
-      "expect_error_contains": "artifact: unsupported pipeline schema version"
+      "id": "unexpected-envelope-field",
+      "file": "mutations/unexpected-envelope-field.json",
+      "expect_error_contains": "artifact: unexpected field 'schema_version' in artifact"
+    },
+    {
+      "id": "unexpected-state-field",
+      "file": "mutations/unexpected-state-field.json",
+      "expect_error_contains": "artifact: unexpected field 'bogus' in scaler state"
+    },
+    {
+      "id": "missing-estimator-state",
+      "file": "mutations/missing-estimator-state.json",
+      "expect_error_contains": "artifact: missing field 'state' in estimator"
     },
     {
       "id": "bad-provenance",
@@ -52,6 +62,31 @@
       "expect_error_contains": "artifact: unsupported pipeline step kind"
     },
     {
+      "id": "step-kind-state-mismatch",
+      "file": "mutations/step-kind-state-mismatch.json",
+      "expect_error_contains": "artifact: step kind/state mismatch"
+    },
+    {
+      "id": "estimator-kind-state-mismatch",
+      "file": "mutations/estimator-kind-state-mismatch.json",
+      "expect_error_contains": "artifact: estimator kind/state mismatch"
+    },
+    {
+      "id": "unsupported-estimator",
+      "file": "mutations/unsupported-estimator.json",
+      "expect_error_contains": "artifact: unsupported estimator"
+    },
+    {
+      "id": "estimator-input-dimension-mismatch",
+      "file": "mutations/estimator-input-dimension-mismatch.json",
+      "expect_error_contains": "artifact: estimator input dimension mismatch"
+    },
+    {
+      "id": "invalid-fitted-state",
+      "file": "mutations/invalid-fitted-state.json",
+      "expect_error_contains": "artifact: invalid multinomial dimensions"
+    },
+    {
       "id": "invalid-scaler-parameters",
       "file": "mutations/invalid-scaler-parameters.json",
       "expect_error_contains": "artifact: invalid scaler parameters"
@@ -80,16 +115,6 @@
       "id": "one-hot-zero-width",
       "file": "mutations/one-hot-zero-width.json",
       "expect_error_contains": "artifact: one-hot output has zero width"
-    },
-    {
-      "id": "unsupported-estimator",
-      "file": "mutations/unsupported-estimator.json",
-      "expect_error_contains": "artifact: unsupported estimator"
-    },
-    {
-      "id": "estimator-input-dimension-mismatch",
-      "file": "mutations/estimator-input-dimension-mismatch.json",
-      "expect_error_contains": "artifact: estimator input dimension mismatch"
     },
     {
       "id": "nested-column-transformer",

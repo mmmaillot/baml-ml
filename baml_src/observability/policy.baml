@@ -25,11 +25,10 @@ function ObservationOptions(mode: ObservationMode) -> trace.Options {
 }
 
 
-function ModelObservation(mode: ObservationMode, model_id: string, schema_version: int, source_version: string) -> trace.Options {
+function ModelObservation(mode: ObservationMode, model_id: string, source_version: string) -> trace.Options {
   ObservationOptions(mode).context(metadata = {
     "baml_ml.contract_version": 1,
     "baml_ml.model_id": model_id,
-    "baml_ml.schema_version": schema_version,
     "baml_ml.source_version": source_version
   })
 }

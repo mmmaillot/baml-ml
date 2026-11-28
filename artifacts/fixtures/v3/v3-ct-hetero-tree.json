@@ -1,5 +1,4 @@
 {
-  "schema_version": 3,
   "source": "scikit-learn",
   "source_version": "1.8.0",
   "features": [
@@ -17,7 +16,7 @@
       "kind": "column_transformer",
       "n_features_in": 3,
       "n_features_out": 6,
-      "column_transformer": {
+      "state": {
         "branches": [
           {
             "name": "num",
@@ -31,7 +30,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 2,
                 "n_features_out": 2,
-                "imputer": {
+                "state": {
                   "strategy": "mean",
                   "value_kind": "numeric",
                   "statistics": [
@@ -45,7 +44,7 @@
                 "kind": "standard_scaler",
                 "n_features_in": 2,
                 "n_features_out": 2,
-                "scaler": {
+                "state": {
                   "means": [
                     40.49302219131267,
                     56988.22397377852
@@ -69,7 +68,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "imputer": {
+                "state": {
                   "strategy": "most_frequent",
                   "value_kind": "string",
                   "statistics": [],
@@ -82,7 +81,7 @@
                 "kind": "one_hot_encoder",
                 "n_features_in": 1,
                 "n_features_out": 4,
-                "one_hot": {
+                "state": {
                   "columns": [
                     {
                       "kind": "string",
@@ -110,93 +109,92 @@
   "estimator": {
     "kind": "decision_tree_classifier",
     "n_features_in": 6,
-    "weights": [],
-    "intercepts": [],
-    "classes": [
-      0,
-      1
-    ],
-    "nodes": [
-      {
-        "left": 1,
-        "right": 4,
-        "feature": 1,
-        "threshold": -1.153075933456421,
-        "probabilities": []
-      },
-      {
-        "left": 2,
-        "right": 3,
-        "feature": 0,
-        "threshold": 0.6853738725185394,
-        "probabilities": []
-      },
-      {
-        "left": -1,
-        "right": -1,
-        "feature": -2,
-        "threshold": -2.0,
-        "probabilities": [
-          1.0,
-          0.0
-        ]
-      },
-      {
-        "left": -1,
-        "right": -1,
-        "feature": -2,
-        "threshold": -2.0,
-        "probabilities": [
-          0.0,
-          1.0
-        ]
-      },
-      {
-        "left": 5,
-        "right": 8,
-        "feature": 1,
-        "threshold": -0.7964458465576172,
-        "probabilities": []
-      },
-      {
-        "left": 6,
-        "right": 7,
-        "feature": 1,
-        "threshold": -0.8936678171157837,
-        "probabilities": []
-      },
-      {
-        "left": -1,
-        "right": -1,
-        "feature": -2,
-        "threshold": -2.0,
-        "probabilities": [
-          0.0,
-          1.0
-        ]
-      },
-      {
-        "left": -1,
-        "right": -1,
-        "feature": -2,
-        "threshold": -2.0,
-        "probabilities": [
-          1.0,
-          0.0
-        ]
-      },
-      {
-        "left": -1,
-        "right": -1,
-        "feature": -2,
-        "threshold": -2.0,
-        "probabilities": [
-          0.0,
-          1.0
-        ]
-      }
-    ],
-    "trees": []
+    "state": {
+      "classes": [
+        0,
+        1
+      ],
+      "nodes": [
+        {
+          "left": 1,
+          "right": 4,
+          "feature": 1,
+          "threshold": -1.153075933456421,
+          "probabilities": []
+        },
+        {
+          "left": 2,
+          "right": 3,
+          "feature": 0,
+          "threshold": 0.6853738725185394,
+          "probabilities": []
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "probabilities": [
+            1.0,
+            0.0
+          ]
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "probabilities": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "left": 5,
+          "right": 8,
+          "feature": 1,
+          "threshold": -0.7964458465576172,
+          "probabilities": []
+        },
+        {
+          "left": 6,
+          "right": 7,
+          "feature": 1,
+          "threshold": -0.8936678171157837,
+          "probabilities": []
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "probabilities": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "probabilities": [
+            1.0,
+            0.0
+          ]
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "probabilities": [
+            0.0,
+            1.0
+          ]
+        }
+      ]
+    }
   },
-  "model_id": "95b385aa85666cc3903d7f439c94ed70497cbd4b564f738b18a61a3b61c84d88"
+  "model_id": "f036177c16f658f823050c5f88e0122e5ca3e0d8dacc0d32f786e7ad934b6446"
 }

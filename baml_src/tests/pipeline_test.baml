@@ -95,7 +95,8 @@ test "v3_loaded_handle_modes_agree_and_own_state" {
   assert.equal(r_full.probs, r_time.probs)
   assert.equal(full.predict(cells, o.input.features).labels, semantic.predict(cells, o.input.features).labels)
   // Mutating the caller artifact after preparation must not change the handle.
-  a.estimator.weights[0][0] = 1e9;
+  let est = a.estimator.state;
+  if (est is LogisticState) { est.weights[0][0] = 1e9; }
   a.features[0] = "mutated";
   let again = semantic.predict_proba(cells, o.input.features);
   assert.equal(again.probs, r_sem.probs)
@@ -165,7 +166,7 @@ test "v3_rejects_malformed_artifacts_at_load" {
   let base = PipelineFixture("v3-logreg-impute-scale");
   assert.equal(PipelineArtifactError(DecodePipelineArtifact(base)), "");
   let a = DecodePipelineArtifact(base);
-  a.schema_version = 4;
+  a.steps[0].kind = "standard_scaler"; // state payload is an imputer
   assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
   a = DecodePipelineArtifact(base);
   a.steps[0].kind = "mystery";
@@ -177,17 +178,17 @@ test "v3_rejects_malformed_artifacts_at_load" {
   a.estimator.n_features_in = 3;
   assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
   a = DecodePipelineArtifact(base);
-  let sc = a.steps[1].scaler;
-  if (sc != null) { sc.scales[0] = 0.0; }
+  let sc = a.steps[1].state;
+  if (sc is ScalerStep) { sc.scales[0] = 0.0; }
   assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
   a = DecodePipelineArtifact(base);
-  let imp = a.steps[0].imputer;
-  if (imp != null) { imp.statistics[0] = float.nan(); }
+  let imp = a.steps[0].state;
+  if (imp is SimpleImputerStep) { imp.statistics[0] = float.nan(); }
   // NaN has no JSON form; validate the in-memory artifact directly.
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
-  let imp2 = a.steps[0].imputer;
-  if (imp2 != null) { imp2.strategy = "knn"; }
+  let imp2 = a.steps[0].state;
+  if (imp2 is SimpleImputerStep) { imp2.strategy = "knn"; }
   assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
   a = DecodePipelineArtifact(base);
   a.features[1] = a.features[0];
@@ -196,8 +197,11 @@ test "v3_rejects_malformed_artifacts_at_load" {
   a.features[1] = "";
   assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
   a = DecodePipelineArtifact(base);
-  a.estimator.kind = "random_forest_classifier";
+  a.estimator.kind = "random_forest_classifier"; // state payload is logistic
   assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
+  // A stray wire field (e.g. a legacy version marker) is rejected strictly.
+  let raw = base.split("\n  \"source\"").join("\n  \"schema_version\": 3,\n  \"source\"");
+  assert.is_true(PipelineLoadFails(raw));
   a = DecodePipelineArtifact(base);
   a.input_kinds[0] = "categorical";
   assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
@@ -225,8 +229,8 @@ test "v3_one_hot_zero_width_blocks" {
   assert.is_true(m != null);
   // Every block zero-width (all singleton categories) is rejected.
   let a = DecodePipelineArtifact(ok);
-  let ohe = a.steps[0].one_hot;
-  if (ohe != null) { ohe.columns[0].strings = ["a"]; }
+  let ohe = a.steps[0].state;
+  if (ohe is OneHotEncoderStep) { ohe.columns[0].strings = ["a"]; }
   assert.equal(PipelineArtifactError(a), "artifact: one-hot output has zero width");
   assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
 }
@@ -276,13 +280,17 @@ test "v3_adaptive_triggers_and_shadow" {
   let tree_shadow = RunShadow(tree, tree, big, "predict", DefaultAdaptivePolicy());
   assert.equal(tree_shadow.summary.triggers.extreme_zscore, 0)
   assert.equal(tree_shadow.summary.triggers.missing_input, 0)
-  // Same-family requirements: schema version, estimator kind, features, classes.
+  // Same-family requirements: estimator kind, features, classes; the
+  // versionless contract rejects any stray wire field at load instead.
   let bad_kind: ShadowOutput? = RunShadow(model, PipelineFixture("v3-tree-impute"), input, "predict", DefaultAdaptivePolicy()) catch_all (e) { _ => null };
   assert.equal(bad_kind, null)
-  let other_version = DecodePipelineArtifact(PipelineFixture("v3-logreg-impute-scale"));
-  other_version.schema_version = 2;
-  let bad_version: ShadowOutput? = RunShadow(model, baml.json.stringify(other_version), input, "predict-proba", DefaultAdaptivePolicy()) catch_all (e) { _ => null };
-  assert.equal(bad_version, null)
+  let bad_artifact = DecodePipelineArtifact(PipelineFixture("v3-logreg-impute-scale"));
+  bad_artifact.source = "not-sklearn";
+  let bad_load: ShadowOutput? = RunShadow(model, baml.json.stringify(bad_artifact), input, "predict-proba", DefaultAdaptivePolicy()) catch_all (e) { _ => null };
+  assert.equal(bad_load, null)
+  let stray = PipelineFixture("v3-logreg-impute-scale").split("\n  \"source\"").join("\n  \"schema_version\": 3,\n  \"source\"");
+  let bad_field: ShadowOutput? = RunShadow(model, stray, input, "predict-proba", DefaultAdaptivePolicy()) catch_all (e) { _ => null };
+  assert.equal(bad_field, null)
 }
 
 // CI oracle probe: regenerated fixtures are checked against the sklearn oracle

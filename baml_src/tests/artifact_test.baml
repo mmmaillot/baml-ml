@@ -1,5 +1,16 @@
 // The committed JSON fixtures were fitted independently using sklearn 1.8.0.
 // Read real artifact files, not BAML literals generated from model parameters.
+// Local helpers: this file is also staged alone into the imported-inference
+// probe project, so it must not reference functions from other test files.
+function ArtifactTestLoadFails(raw: string) -> bool {
+  let m: LoadedPipelineModel? = PreparePipelineModel(raw) catch_all (e) { _ => null };
+  m == null
+}
+
+function ArtifactTestContains(haystack: string, needle: string) -> bool {
+  haystack.split(needle).length() > 1
+}
+
 function ImportedIris() -> FittedPipelineArtifact { DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/iris.json")) }
 function ImportedDiabetes() -> FittedPipelineArtifact { DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/diabetes.json")) }
 function ImportedBinary() -> FittedPipelineArtifact { DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/binary.json")) }
@@ -62,30 +73,47 @@ test "imported_reject_wrong_feature_order_and_estimator" {
   assert.equal(diabetes.predict_proba(NumericCells(ImportedDiabetesRows()),DiabetesFeatures()).error,"predict-proba requires a classifier estimator")
   assert.equal(iris.predict_proba(NumericCells([[float.inf(),3.0,1.3,0.2]]),IrisFeatures()).error,"non-finite value in numeric column 0")
 }
-test "imported_reject_bad_version_dimensions_and_parameters" {
+test "imported_reject_bad_dimensions_and_parameters" {
   let a = ImportedIris();
-  a.schema_version = 2;
-  assert.equal(PipelineArtifactError(a),"artifact: unsupported pipeline schema version")
-  a.schema_version = 3;
-  let sc = a.steps[1].scaler;
-  if (sc != null) { sc.scales[0] = 0.0; }
+  let sc = a.steps[1].state;
+  if (sc is ScalerStep) { sc.scales[0] = 0.0; }
   assert.equal(PipelineArtifactError(a),"artifact: invalid scaler parameters")
-  if (sc != null) { sc.scales[0] = 1.0; }
-  a.estimator.weights[0][0] = float.nan();
-  assert.equal(PipelineArtifactError(a),"artifact: non-finite weight")
-  a.estimator.weights[0][0] = 0.0;
-  a.estimator.weights = [];
-  assert.equal(PipelineArtifactError(a),"artifact: invalid multinomial dimensions")
+  if (sc is ScalerStep) { sc.scales[0] = 1.0; }
+  let est = a.estimator.state;
+  if (est is LogisticState) {
+    est.weights[0][0] = float.nan();
+    assert.equal(PipelineArtifactError(a),"artifact: non-finite weight")
+    est.weights[0][0] = 0.0;
+    est.weights = [];
+    assert.equal(PipelineArtifactError(a),"artifact: invalid multinomial dimensions")
+  }
+}
+
+test "imported_reject_kind_state_mismatch" {
+  let a = ImportedIris();
+  a.steps[0].kind = "standard_scaler"; // state payload is an imputer
+  assert.equal(PipelineArtifactError(a),"artifact: step kind/state mismatch")
+  assert.is_true(ArtifactTestLoadFails(baml.json.stringify(a)))
+  let b = ImportedIris();
+  b.estimator.kind = "linear"; // state payload is logistic
+  assert.equal(PipelineArtifactError(b),"artifact: estimator kind/state mismatch")
+  assert.is_true(ArtifactTestLoadFails(baml.json.stringify(b)))
+  let raw = baml.fs.read("artifacts/fixtures/iris.json");
+  let with_field = raw.split("\n  \"source\"").join("\n  \"schema_version\": 3,\n  \"source\"");
+  assert.is_true(ArtifactTestContains(ArtifactLoadError(with_field),"artifact: unexpected field 'schema_version'"))
 }
 
 test "imported_binary_decision_boundary" {
   let a = ImportedBinary();
-  a.estimator.classes = [-7,42];
-  a.estimator.weights = [[0.0,0.0,0.0,0.0]];
-  a.estimator.intercepts = [0.0];
+  let st = a.estimator.state;
+  if (st is LogisticState) {
+    st.classes = [-7,42];
+    st.weights = [[0.0,0.0,0.0,0.0]];
+    st.intercepts = [0.0];
+  }
   let m = PreparePipelineModel(baml.json.stringify(a));
   assert.equal(m.predict(NumericCells(ImportedBinaryRows()),IrisFeatures()).labels,[-7,-7])
-  a.estimator.intercepts = [1e-18];
+  if (st is LogisticState) { st.intercepts = [1e-18]; }
   let m2 = PreparePipelineModel(baml.json.stringify(a));
   assert.equal(m2.predict(NumericCells(ImportedBinaryRows()),IrisFeatures()).labels,[42,42])
 }
@@ -139,11 +167,10 @@ test "prepared_models_own_state_and_outputs_do_not_alias" {
   let r = m1.predict_proba(NumericCells(x),names);
   assert.is_true(r.ok)
   let original = r.probs[0][0];
-  a.estimator.weights[0][0] = 100.0;
-  a.estimator.intercepts[0] = 20.0;
+  let st = a.estimator.state;
+  if (st is LogisticState) { st.weights[0][0] = 100.0; st.intercepts[0] = 20.0; }
   let m2 = PreparePipelineModel(baml.json.stringify(a));
-  a.estimator.weights[0][0] = float.nan();
-  a.estimator.classes[0] = -999;
+  if (st is LogisticState) { st.weights[0][0] = float.nan(); st.classes[0] = -999; }
   a.features[0] = "changed";
   r.probs[0][0] = 123.0;
   x[0][0] = 6.0;
@@ -157,8 +184,8 @@ test "prepared_models_own_state_and_outputs_do_not_alias" {
 
 test "prepared_invalid_model_rejected_at_load" {
   let a = ImportedIris();
-  let sc = a.steps[1].scaler;
-  if (sc != null) { sc.scales[0] = 0.0; }
+  let sc = a.steps[1].state;
+  if (sc is ScalerStep) { sc.scales[0] = 0.0; }
   let failed: LoadedPipelineModel? = PreparePipelineModel(baml.json.stringify(a)) catch_all (e) { _ => null };
   assert.equal(failed,null)
   let malformed: LoadedPipelineModel? = PreparePipelineModel("{") catch_all (e) { _ => null };
@@ -167,15 +194,18 @@ test "prepared_invalid_model_rejected_at_load" {
 
 test "prepared_binary_tie_and_arithmetic_overflow" {
   let a = ImportedBinary();
-  a.estimator.classes = [-7,42];
-  a.estimator.weights = [[0.0,0.0,0.0,0.0]];
-  a.estimator.intercepts = [0.0];
+  let st = a.estimator.state;
+  if (st is LogisticState) {
+    st.classes = [-7,42];
+    st.weights = [[0.0,0.0,0.0,0.0]];
+    st.intercepts = [0.0];
+  }
   let m = PreparePipelineModel(baml.json.stringify(a));
   assert.equal(m.predict(NumericCells(ImportedBinaryRows()),IrisFeatures()).labels,[-7,-7])
-  a.estimator.intercepts = [1e-18];
+  if (st is LogisticState) { st.intercepts = [1e-18]; }
   let m2 = PreparePipelineModel(baml.json.stringify(a));
   assert.equal(m2.predict(NumericCells(ImportedBinaryRows()),IrisFeatures()).labels,[42,42])
-  a.estimator.weights[0][0] = 1e308;
+  if (st is LogisticState) { st.weights[0][0] = 1e308; }
   let huge = PreparePipelineModel(baml.json.stringify(a));
   assert.is_true(!huge.predict_proba(NumericCells([[1e308,3.0,1.3,0.2]]),IrisFeatures()).ok)
   assert.is_true(!huge.predict(NumericCells([[1e308,3.0,1.3,0.2]]),IrisFeatures()).ok)

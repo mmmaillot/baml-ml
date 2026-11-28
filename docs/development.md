@@ -46,7 +46,7 @@ The example probes are defined in the native test file and use committed fitted 
 - `surface/`: factory-owned public handles (`loaded_models.baml`, `adaptive_handles.baml`) and the standalone CLI entry points (`cli.baml`: `predict`, `shadow`, `RunBatch`, `RunShadow`).
 - `tests/`: all `*_test.baml` suites and test/CI probes (`ImportedIrisProbe`, `TreeOracleProbe`, `PipelineOracleProbe`, ...), including `conformance_test.baml`, the native runner of the declarative negative conformance catalog `artifacts/conformance/invalid_mutations.json` (regenerate with `python3 artifacts/conformance/generate.py`).
 
-`schema_version` is wire-level JSON data only; it never appears in module, type or file names. Wire JSON keeps plain strings (`operation`, `input_kinds`); the `Operation`/`ColumnKind` enums exist only inside the process, parsed once at CLI/JSON entry and rendered back with `OperationName` at the wire.
+The fitted artifact is versionless (typed `kind` + `state` operators); `schema_version` survives only as the `BatchOutput`/`ShadowOutput` wire field (`= 1`) and never appears in module, type or file names. Wire JSON keeps plain strings (`operation`, `input_kinds`); the `Operation`/`ColumnKind` enums exist only inside the process, parsed once at CLI/JSON entry and rendered back with `OperationName` at the wire.
 
 Native float comparisons use a total order; check NaN with IsNaN/IsFinite rather than x != x. Internal trusted finite-input paths are only called after preceding successful preprocessing; public transforms remain checked.
 

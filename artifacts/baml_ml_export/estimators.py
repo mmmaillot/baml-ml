@@ -1,4 +1,4 @@
-"""Terminal estimator exporters for the BAML artifact contract."""
+"""Terminal estimator exporters: kind tag + typed state payload."""
 import numpy as np
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
@@ -38,11 +38,8 @@ def _export_linear(model, n):
     return dict(
         kind="linear",
         n_features_in=n,
-        weights=[_finite(model.coef_, (n,))],
-        intercepts=[_finite(np.asarray(model.intercept_, dtype=np.float64), ())],
-        classes=[],
-        nodes=[],
-        trees=[],
+        state=dict(weights=[_finite(model.coef_, (n,))],
+                   intercepts=[_finite(np.asarray(model.intercept_, dtype=np.float64), ())]),
     )
 
 
@@ -59,11 +56,9 @@ def _export_logistic(model, n):
     return dict(
         kind=kind,
         n_features_in=n,
-        weights=_finite(model.coef_, (k, n)),
-        intercepts=_finite(model.intercept_, (k,)),
-        classes=classes,
-        nodes=[],
-        trees=[],
+        state=dict(weights=_finite(model.coef_, (k, n)),
+                   intercepts=_finite(model.intercept_, (k,)),
+                   classes=classes),
     )
 
 
@@ -74,11 +69,7 @@ def _export_decision_tree(model, n):
     return dict(
         kind="decision_tree_classifier",
         n_features_in=n,
-        weights=[],
-        intercepts=[],
-        classes=classes,
-        nodes=_tree_nodes(model.tree_, len(classes)),
-        trees=[],
+        state=dict(classes=classes, nodes=_tree_nodes(model.tree_, len(classes))),
     )
 
 
@@ -105,11 +96,7 @@ def _export_random_forest(model, n):
     return dict(
         kind="random_forest_classifier",
         n_features_in=n,
-        weights=[],
-        intercepts=[],
-        classes=classes,
-        nodes=[],
-        trees=trees,
+        state=dict(classes=classes, trees=trees),
     )
 
 
@@ -123,7 +110,7 @@ ESTIMATOR_EXPORTERS = {
 
 
 def export_estimator(model, n):
-    """Export the terminal estimator of a schema v3 pipeline."""
+    """Export the terminal estimator of the versionless typed pipeline."""
     if model.n_features_in_ != n:
         raise ValueError("unsupported dimensionality change")
     exporter = ESTIMATOR_EXPORTERS.get(type(model))

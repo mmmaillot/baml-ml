@@ -1,5 +1,4 @@
 {
-  "schema_version": 3,
   "source": "scikit-learn",
   "source_version": "1.8.0",
   "features": [
@@ -17,7 +16,7 @@
       "kind": "column_transformer",
       "n_features_in": 3,
       "n_features_out": 6,
-      "column_transformer": {
+      "state": {
         "branches": [
           {
             "name": "a",
@@ -30,7 +29,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "imputer": {
+                "state": {
                   "strategy": "mean",
                   "value_kind": "numeric",
                   "statistics": [
@@ -43,7 +42,7 @@
                 "kind": "standard_scaler",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "scaler": {
+                "state": {
                   "means": [
                     40.49302219131267
                   ],
@@ -65,7 +64,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "imputer": {
+                "state": {
                   "strategy": "mean",
                   "value_kind": "numeric",
                   "statistics": [
@@ -78,7 +77,7 @@
                 "kind": "standard_scaler",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "scaler": {
+                "state": {
                   "means": [
                     56988.22397377852
                   ],
@@ -100,7 +99,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "imputer": {
+                "state": {
                   "strategy": "most_frequent",
                   "value_kind": "string",
                   "statistics": [],
@@ -113,7 +112,7 @@
                 "kind": "one_hot_encoder",
                 "n_features_in": 1,
                 "n_features_out": 4,
-                "one_hot": {
+                "state": {
                   "columns": [
                     {
                       "kind": "string",
@@ -141,25 +140,25 @@
   "estimator": {
     "kind": "logistic_binary",
     "n_features_in": 6,
-    "weights": [
-      [
-        0.3897284668638389,
-        1.5050366379484612,
-        0.141717275254794,
-        -0.8227183467540933,
-        0.048577640388038114,
-        0.6326073106766251
+    "state": {
+      "weights": [
+        [
+          0.3897284668638389,
+          1.5050366379484612,
+          0.141717275254794,
+          -0.8227183467540933,
+          0.048577640388038114,
+          0.6326073106766251
+        ]
+      ],
+      "intercepts": [
+        2.3419823374846525
+      ],
+      "classes": [
+        0,
+        1
       ]
-    ],
-    "intercepts": [
-      2.3419823374846525
-    ],
-    "classes": [
-      0,
-      1
-    ],
-    "nodes": [],
-    "trees": []
+    }
   },
-  "model_id": "e76c9a2ddcfec2456caf0c43610992efdaa15d607348b1a25084b24c63d33af3"
+  "model_id": "05e0930b019acb274f17ca17597cdbbd9a7a261d948fbbcda32cb14fabc15230"
 }

@@ -1,0 +1,79 @@
+// Typed inference operators. Every pipeline step and the terminal estimator
+// carry a `kind` tag plus an operation-specific typed `state` payload instead
+// of optional-field bags. The artifact wire format is versionless: unknown
+// kinds, kind/state mismatches and unexpected fields are rejected at load
+// (contracts/artifact_wire.baml for exact wire fields, contracts/
+// pipeline_validation.baml for kind resolution and fitted-state dimensions).
+
+class LinearState {
+  weights float[][] // exactly one row
+  intercepts float[] // exactly one entry
+}
+
+class LogisticState {
+  weights float[][]
+  intercepts float[]
+  classes int[]
+}
+
+class TreeState {
+  classes int[]
+  nodes TreeNode[]
+}
+
+class ForestState {
+  classes int[]
+  trees TreeClassifierState[]
+}
+
+
+// Decode picks the best-matching variant; kind/state agreement is validated
+// explicitly at load, so overlapping linear/logistic payloads stay distinct.
+
+type EstimatorState = LinearState | LogisticState | TreeState | ForestState
+
+
+// Atomic (non-recursive) step payloads allowed inside a column transformer
+// branch: a ColumnTransformerStep cannot appear there by type construction.
+
+type AtomicStepState = SimpleImputerStep | ScalerStep | OneHotEncoderStep
+
+type StepState = AtomicStepState | ColumnTransformerStep
+
+
+class AtomicStep {
+  kind string // "simple_imputer" | "standard_scaler" | "one_hot_encoder"
+  n_features_in int
+  n_features_out int
+  state AtomicStepState
+}
+
+
+class ColumnTransformerBranch {
+  name string
+  columns int[]
+  mode string // "drop" | "passthrough" | "pipeline"
+  steps AtomicStep[]
+}
+
+
+class ColumnTransformerStep {
+  branches ColumnTransformerBranch[]
+  remainder string // "drop" | "passthrough"
+  remainder_columns int[] // resolved to explicit indices at export time
+}
+
+
+class PipelineStep {
+  kind string // "simple_imputer" | "standard_scaler" | "one_hot_encoder" | "column_transformer"
+  n_features_in int
+  n_features_out int
+  state StepState
+}
+
+
+class PipelineEstimator {
+  kind string // "linear" | "logistic_binary" | "logistic_multinomial" | "decision_tree_classifier" | "random_forest_classifier"
+  n_features_in int
+  state EstimatorState
+}

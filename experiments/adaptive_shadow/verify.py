@@ -116,9 +116,15 @@ def strip_type_info(value):
 
 
 def canonical_artifact(kind, weights, intercepts, classes, model_id, nodes=None):
-    """Single-feature canonical pipeline artifact (imputer -> scaler -> estimator)."""
+    """Single-feature versionless pipeline artifact with typed operators
+    (imputer -> scaler -> estimator)."""
+    if kind == "linear":
+        state = {"weights": weights, "intercepts": intercepts}
+    elif kind.startswith("logistic"):
+        state = {"weights": weights, "intercepts": intercepts, "classes": classes}
+    else:  # decision_tree_classifier
+        state = {"classes": classes, "nodes": nodes or []}
     return {
-        "schema_version": 3,
         "source": "scikit-learn",
         "source_version": "1.8.0",
         "model_id": model_id,
@@ -126,14 +132,12 @@ def canonical_artifact(kind, weights, intercepts, classes, model_id, nodes=None)
         "input_kinds": [],
         "steps": [
             {"kind": "simple_imputer", "n_features_in": 1, "n_features_out": 1,
-             "imputer": {"strategy": "mean", "value_kind": "numeric",
-                         "statistics": [0.0], "fill_strings": []}},
+             "state": {"strategy": "mean", "value_kind": "numeric",
+                       "statistics": [0.0], "fill_strings": []}},
             {"kind": "standard_scaler", "n_features_in": 1, "n_features_out": 1,
-             "scaler": {"means": [0.0], "scales": [1.0]}},
+             "state": {"means": [0.0], "scales": [1.0]}},
         ],
-        "estimator": {"kind": kind, "n_features_in": 1, "weights": weights,
-                      "intercepts": intercepts, "classes": classes,
-                      "nodes": nodes or [], "trees": []},
+        "estimator": {"kind": kind, "n_features_in": 1, "state": state},
     }
 
 
@@ -257,10 +261,12 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
     linear = canonical_artifact("linear", [[2.0]], [0.0], [], "linear-base")
     tree = fixture("tree-smoke")
     tree_challenger = copy.deepcopy(tree)
-    tree_challenger["estimator"]["nodes"][0]["threshold"] = 1.0
+    tree_challenger["estimator"]["state"]["nodes"][0]["threshold"] = 1.0
 
     def with_estimator(base, **fields):
-        return dict(base, estimator={**base["estimator"], **fields})
+        estimator = dict(base["estimator"])
+        estimator["state"] = {**estimator["state"], **fields}
+        return dict(base, estimator=estimator)
 
     cases = [
         ("linear", linear, with_estimator(linear, weights=[[-1.0]], intercepts=[1.0]), "predict"),
@@ -277,9 +283,9 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
         champion = dict(champion, model_id=f"{name}-champion")
         challenger = copy.deepcopy(challenger)
         challenger["model_id"] = f"{name}-challenger"
-        challenger["steps"][0]["imputer"]["statistics"] = [2.0]
-        challenger["steps"][1]["scaler"]["means"] = [1.0]
-        challenger["steps"][1]["scaler"]["scales"] = [0.5]
+        challenger["steps"][0]["state"]["statistics"] = [2.0]
+        challenger["steps"][1]["state"]["means"] = [1.0]
+        challenger["steps"][1]["state"]["scales"] = [0.5]
         a = write_json(out / f"{name}-champion.json", champion)
         b = write_json(out / f"{name}-challenger.json", challenger)
         case = f"diff-{name}"
@@ -302,7 +308,6 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
     failure = one(records, "ShadowChallengerFailed")
     assert failure["parent"] == one(records, "ShadowBatch")["id"]
     assert failure["status"] != "return" and tagged(failure, "challenger_isolated") is True
-    assert tagged(failure, "schema_version") == linear["schema_version"]
     assert tagged(failure, "source_version") == linear["source_version"]
     assert failure["error"]["error"]["stage"] == summary["challenger_error"]["stage"]
     assert not named(records, "ShadowEscalatedRow")

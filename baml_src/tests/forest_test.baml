@@ -24,13 +24,16 @@ test "v3_forest_rejects_malformed_estimators_at_load" {
   let base = ForestFixture("v3-forest-impute-scale");
   assert.equal(PipelineArtifactError(DecodePipelineArtifact(base)), "");
   let a = DecodePipelineArtifact(base);
-  a.estimator.trees = [];
+  let st = a.estimator.state;
+  if (st is ForestState) { st.trees = []; }
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
-  a.estimator.trees[0].classes = [9, 9];
+  st = a.estimator.state;
+  if (st is ForestState) { st.trees[0].classes = [9, 9]; }
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
-  a.estimator.trees[0].n_features = 3;
+  st = a.estimator.state;
+  if (st is ForestState) { st.trees[0].n_features = 3; }
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
   a.estimator.kind = "gradient_boosting";

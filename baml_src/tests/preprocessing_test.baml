@@ -36,8 +36,8 @@ test "v3_string_imputer_replaces_null_cells" {
   // A numeric cell in a string imputer fails in the imputation stage.
   assert.equal(CatHandleError(m, `{"features":${f},"rows":[[1,"S"]]}`), "imputer_transform: numeric value in string imputer")
   let a = DecodePipelineArtifact(CategoricalFixture("v3-strimpute-ohe-logreg"));
-  let imp = a.steps[0].imputer;
-  if (imp != null) { imp.value_kind = "numeric"; }
+  let imp = a.steps[0].state;
+  if (imp is SimpleImputerStep) { imp.value_kind = "numeric"; }
   assert.is_true(PipelineArtifactError(a) != "")
 }
 
@@ -45,20 +45,20 @@ test "v3_rejects_malformed_one_hot_payloads" {
   let base = CategoricalFixture("v3-ohe-drop-first");
   assert.equal(PipelineArtifactError(DecodePipelineArtifact(base)), "");
   let a = DecodePipelineArtifact(base);
-  let ohe = a.steps[0].one_hot;
-  if (ohe != null) { ohe.handle_unknown = "warn"; }
+  let ohe = a.steps[0].state;
+  if (ohe is OneHotEncoderStep) { ohe.handle_unknown = "warn"; }
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
-  let ohe2 = a.steps[0].one_hot;
-  if (ohe2 != null) { ohe2.drop = "last"; }
+  let ohe2 = a.steps[0].state;
+  if (ohe2 is OneHotEncoderStep) { ohe2.drop = "last"; }
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
-  let ohe3 = a.steps[0].one_hot;
-  if (ohe3 != null) { ohe3.columns[0].strings = []; }
+  let ohe3 = a.steps[0].state;
+  if (ohe3 is OneHotEncoderStep) { ohe3.columns[0].strings = []; }
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
-  let ohe4 = a.steps[0].one_hot;
-  if (ohe4 != null) { ohe4.columns[0].strings = ["red", "red"]; }
+  let ohe4 = a.steps[0].state;
+  if (ohe4 is OneHotEncoderStep) { ohe4.columns[0].strings = ["red", "red"]; }
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
   a.steps[0].n_features_out = 99;
@@ -67,8 +67,8 @@ test "v3_rejects_malformed_one_hot_payloads" {
   a.input_kinds[0] = "numeric";
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
-  let ohe5 = a.steps[0].one_hot;
-  if (ohe5 != null) { ohe5.columns[0].kind = "integer"; ohe5.columns[0].ints = [1.5]; ohe5.columns[0].strings = []; }
+  let ohe5 = a.steps[0].state;
+  if (ohe5 is OneHotEncoderStep) { ohe5.columns[0].kind = "integer"; ohe5.columns[0].ints = [1.5]; ohe5.columns[0].strings = []; }
   assert.is_true(PipelineArtifactError(a) != "");
   assert.is_true(PipelineLoadFails("{"))
 }

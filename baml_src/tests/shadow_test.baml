@@ -3,10 +3,7 @@ function ImputerStepOf(stat: float) -> PipelineStep {
         kind: "simple_imputer",
         n_features_in: 1,
         n_features_out: 1,
-        imputer: SimpleImputerStep { strategy: "mean", value_kind: "numeric", statistics: [stat], fill_strings: [] },
-        scaler: null,
-        one_hot: null,
-        column_transformer: null,
+        state: SimpleImputerStep { strategy: "mean", value_kind: "numeric", statistics: [stat], fill_strings: [] },
     }
 }
 
@@ -15,41 +12,36 @@ function ScalerStepOf(mean: float, scale: float) -> PipelineStep {
         kind: "standard_scaler",
         n_features_in: 1,
         n_features_out: 1,
-        imputer: null,
-        scaler: ScalerStep { means: [mean], scales: [scale] },
-        one_hot: null,
-        column_transformer: null,
+        state: ScalerStep { means: [mean], scales: [scale] },
     }
 }
 
 function EstimatorOf(kind: string) -> PipelineEstimator {
     if (kind == "linear") {
-        return PipelineEstimator { kind: "linear", n_features_in: 1, weights: [[2.0]], intercepts: [0.0], classes: [], nodes: [], trees: [] };
+        return PipelineEstimator { kind: "linear", n_features_in: 1, state: LinearState { weights: [[2.0]], intercepts: [0.0] } };
     }
     if (kind == "logistic_binary") {
-        return PipelineEstimator { kind: "logistic_binary", n_features_in: 1, weights: [[2.0]], intercepts: [0.0], classes: [0,1], nodes: [], trees: [] };
+        return PipelineEstimator { kind: "logistic_binary", n_features_in: 1, state: LogisticState { weights: [[2.0]], intercepts: [0.0], classes: [0,1] } };
     }
     if (kind == "logistic_multinomial") {
-        return PipelineEstimator { kind: "logistic_multinomial", n_features_in: 1, weights: [[-2.0],[0.0],[2.0]], intercepts: [0.0,-2.0,0.0], classes: [0,1,2], nodes: [], trees: [] };
+        return PipelineEstimator { kind: "logistic_multinomial", n_features_in: 1, state: LogisticState { weights: [[-2.0],[0.0],[2.0]], intercepts: [0.0,-2.0,0.0], classes: [0,1,2] } };
     }
     PipelineEstimator {
         kind: "decision_tree_classifier",
         n_features_in: 1,
-        weights: [],
-        intercepts: [],
-        classes: [-3,7],
-        nodes: [
-            TreeNode { left: 1, right: 2, feature: 0, threshold: 0.0, probabilities: [] },
-            TreeNode { left: -1, right: -1, feature: -2, threshold: -2.0, probabilities: [0.5,0.5] },
-            TreeNode { left: -1, right: -1, feature: -2, threshold: -2.0, probabilities: [0.0,1.0] },
-        ],
-        trees: [],
+        state: TreeState {
+            classes: [-3,7],
+            nodes: [
+                TreeNode { left: 1, right: 2, feature: 0, threshold: 0.0, probabilities: [] },
+                TreeNode { left: -1, right: -1, feature: -2, threshold: -2.0, probabilities: [0.5,0.5] },
+                TreeNode { left: -1, right: -1, feature: -2, threshold: -2.0, probabilities: [0.0,1.0] },
+            ],
+        },
     }
 }
 
 function ObservationFixture(kind: string) -> FittedPipelineArtifact {
     FittedPipelineArtifact {
-        schema_version: 3,
         source: "scikit-learn",
         source_version: "1.8.0",
         model_id: "champion-" + kind,
@@ -63,18 +55,21 @@ function ObservationFixture(kind: string) -> FittedPipelineArtifact {
 function ChallengerFixture(kind: string) -> FittedPipelineArtifact {
     let a = ObservationFixture(kind);
     a.model_id = "challenger-" + kind;
-    let imp = a.steps[0].imputer;
-    if (imp != null) { imp.statistics = [0.5]; }
-    let sc = a.steps[1].scaler;
-    if (sc != null) { sc.means = [0.5]; sc.scales = [0.5]; }
-    if (kind == "logistic_multinomial") {
-        a.estimator.weights = [[2.0],[0.0],[-2.0]];
-    } else if (kind == "logistic_binary") {
-        a.estimator.weights = [[-2.0]];
-    } else if (kind == "linear") {
-        a.estimator.intercepts = [2.0];
-    } else {
-        a.estimator.nodes[0].threshold = 1.0;
+    let imp = a.steps[0].state;
+    if (imp is SimpleImputerStep) { imp.statistics = [0.5]; }
+    let sc = a.steps[1].state;
+    if (sc is ScalerStep) { sc.means = [0.5]; sc.scales = [0.5]; }
+    let est = a.estimator.state;
+    if (est is LogisticState) {
+        if (kind == "logistic_multinomial") {
+            est.weights = [[2.0],[0.0],[-2.0]];
+        } else if (kind == "logistic_binary") {
+            est.weights = [[-2.0]];
+        }
+    } else if (est is LinearState) {
+        est.intercepts = [2.0];
+    } else if (est is TreeState) {
+        est.nodes[0].threshold = 1.0;
     }
     a
 }
@@ -220,7 +215,8 @@ test "shadow_strict_model_input_and_operation_compatibility" {
     b.features = ["z"];
     invalid_pairs.push(baml.json.stringify(b));
     b.features = ["x"];
-    b.estimator.classes = [2, 3];
+    let est = b.estimator.state;
+    if (est is LogisticState) { est.classes = [2, 3]; }
     invalid_pairs.push(baml.json.stringify(b));
     for (let other in invalid_pairs) {
         let output: ShadowOutput? = RunShadow(raw, other, input, "predict", p) catch_all (e) {
@@ -252,9 +248,10 @@ test "shadow_strict_model_input_and_operation_compatibility" {
 test "shadow_isolates_challenger_overflow_and_champion_failures_are_fatal" {
     let a = ObservationFixture("linear");
     let b = ChallengerFixture("linear");
-    let sc = b.steps[1].scaler;
-    if (sc != null) { sc.means = [0.0]; sc.scales = [1.0]; }
-    b.estimator.weights = [[1e308]];
+    let sc = b.steps[1].state;
+    if (sc is ScalerStep) { sc.means = [0.0]; sc.scales = [1.0]; }
+    let est_b = b.estimator.state;
+    if (est_b is LinearState) { est_b.weights = [[1e308]]; }
     let raw_a = baml.json.stringify(a);
     let raw_b = baml.json.stringify(b);
     let input = `{"features":["x"],"rows":[[2]]}`;
@@ -270,10 +267,10 @@ test "shadow_isolates_challenger_overflow_and_champion_failures_are_fatal" {
     };
     assert.equal(output, null);
 
-    a.estimator.weights = [[0.0]];
-    a.estimator.intercepts = [1e308];
-    b.estimator.weights = [[0.0]];
-    b.estimator.intercepts = [-1e308];
+    let est_a = a.estimator.state;
+    if (est_a is LinearState) { est_a.weights = [[0.0]]; est_a.intercepts = [1e308]; }
+    let est_b2 = b.estimator.state;
+    if (est_b2 is LinearState) { est_b2.weights = [[0.0]]; est_b2.intercepts = [-1e308]; }
     let wide = RunShadow(
         baml.json.stringify(a),
         baml.json.stringify(b),

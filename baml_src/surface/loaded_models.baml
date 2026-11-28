@@ -42,14 +42,14 @@ function PipelineTraceCells(input: ExecutionInput, observation: ObservationMode)
 function BuildLoadedPipeline(a: FittedPipelineArtifact, observation: ObservationMode, adaptive: AdaptivePolicy?) -> LoadedPipelineModel {
   let names = a.features;
   let id = a.model_id;
-  let model_opts = ModelObservation(observation, id, a.schema_version, a.source_version);
+  let model_opts = ModelObservation(observation, id, a.source_version);
   PipelineModelLoaded(a, $trace = model_opts);
   let model = ExecutablePipeline(a);
   if (adaptive != null) { return AdaptivePipeline(model, adaptive); }
   let state = TracePrivate<ExecutableModel> { value: model };
   LoadedPipelineModel {
     estimator_kind: a.estimator.kind,
-    classes: CopyClassLabels(a.estimator.classes),
+    classes: CopyClassLabels(EstimatorClasses(a.estimator)),
     predict_fn: (input: ExecutionInput, features: string[]) -> PipelineResult {
       PredictLoadedPipeline(PipelineTraceCells(input, observation), TracePrivate<ExecutionInput> { value: input }, features, id, names, state, observation, "predict", $trace = model_opts) catch (e) {
         let f: InferenceFailure => PipelineResult { ok: false, values: [], labels: [], probs: [], error: f.message }

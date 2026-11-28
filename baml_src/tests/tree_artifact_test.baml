@@ -22,7 +22,8 @@ test "tree_prepared_reuse_and_output_isolation" {
 }
 test "tree_malformed_rejected_on_load" {
   let a = DecodePipelineArtifact(TreeSmokeModel());
-  a.estimator.nodes[0].left = 0;
+  let st = a.estimator.state;
+  if (st is TreeState) { st.nodes[0].left = 0; }
   let failed: LoadedPipelineModel? = PreparePipelineModel(baml.json.stringify(a)) catch_all (e) { _ => null };
   assert.equal(failed,null)
 }

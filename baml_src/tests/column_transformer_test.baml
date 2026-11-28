@@ -26,41 +26,37 @@ test "v3_ct_rejects_malformed_transformers_at_load" {
   let base = CTFixture("v3-ct-hetero-logreg");
   assert.equal(PipelineArtifactError(DecodePipelineArtifact(base)), "");
   let a = DecodePipelineArtifact(base);
-  let ct = a.steps[0].column_transformer;
-  assert.is_true(ct != null)
-  if (ct != null) {
+  let ct = a.steps[0].state;
+  assert.is_true(ct is ColumnTransformerStep)
+  if (ct is ColumnTransformerStep) {
     // Overlapping branch columns.
     ct.branches[1].columns = [1];
     assert.is_true(PipelineArtifactError(a) != "");
   }
   a = DecodePipelineArtifact(base);
-  ct = a.steps[0].column_transformer;
-  if (ct != null) { ct.branches[0].columns = [5]; }
+  ct = a.steps[0].state;
+  if (ct is ColumnTransformerStep) { ct.branches[0].columns = [5]; }
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
-  ct = a.steps[0].column_transformer;
-  if (ct != null) { ct.branches[0].mode = "explode"; }
+  ct = a.steps[0].state;
+  if (ct is ColumnTransformerStep) { ct.branches[0].mode = "explode"; }
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
-  ct = a.steps[0].column_transformer;
-  if (ct != null) { ct.remainder = "passthrough"; ct.remainder_columns = [2]; }
+  ct = a.steps[0].state;
+  if (ct is ColumnTransformerStep) { ct.remainder = "passthrough"; ct.remainder_columns = [2]; }
   assert.is_true(PipelineArtifactError(a) != ""); // categorical passthrough remainder
   a = DecodePipelineArtifact(base);
   a.steps[0].n_features_out = 99;
   assert.is_true(PipelineArtifactError(a) != "");
-  // Nested column transformer inside a branch is rejected.
-  a = DecodePipelineArtifact(base);
-  ct = a.steps[0].column_transformer;
-  if (ct != null) {
-    let nested = PipelineStep { kind: "column_transformer", n_features_in: 1, n_features_out: 1, imputer: null, scaler: null, one_hot: null, column_transformer: ct };
-    ct.branches[0].steps.push(nested);
-    ct.branches[0].steps[ct.branches[0].steps.length() - 1].n_features_out = 2;
-  }
-  assert.is_true(PipelineArtifactError(a) != "");
+  // Nested column transformer inside a branch is rejected by the AtomicStep
+  // type construction and by the wire validator (cataloged mutation).
+  let nested = baml.fs.read("artifacts/conformance/mutations/nested-column-transformer.json");
+  assert.is_true(Contains(ArtifactLoadError(nested), "artifact: nested column transformer"))
+  assert.is_true(Contains(LoadMessage(nested), "artifact: nested column transformer"))
   // Passthrough branch on a categorical column is rejected.
   a = DecodePipelineArtifact(base);
-  ct = a.steps[0].column_transformer;
-  if (ct != null) {
+  ct = a.steps[0].state;
+  if (ct is ColumnTransformerStep) {
     ct.branches[1].mode = "passthrough";
     ct.branches[1].steps = [];
   }
@@ -89,21 +85,21 @@ test "v3_ct_remainder_must_be_the_ordered_branch_complement" {
   assert.equal(PipelineArtifactError(DecodePipelineArtifact(base)), "");
   // ct1 has a single branch on column 2, so the remainder must be exactly [0, 1].
   let a = DecodePipelineArtifact(base);
-  let ct = a.steps[0].column_transformer;
-  if (ct != null) { ct.remainder_columns = [1, 0]; }
+  let ct = a.steps[0].state;
+  if (ct is ColumnTransformerStep) { ct.remainder_columns = [1, 0]; }
   assert.equal(PipelineArtifactError(a), "artifact: remainder columns are not the ordered branch complement");
   a = DecodePipelineArtifact(base);
-  ct = a.steps[0].column_transformer;
-  if (ct != null) { ct.remainder_columns = [0]; }
+  ct = a.steps[0].state;
+  if (ct is ColumnTransformerStep) { ct.remainder_columns = [0]; }
   assert.equal(PipelineArtifactError(a), "artifact: remainder columns are not the branch complement");
   a = DecodePipelineArtifact(base);
-  ct = a.steps[0].column_transformer;
-  if (ct != null) { ct.remainder_columns = [0, 1, 2]; }
+  ct = a.steps[0].state;
+  if (ct is ColumnTransformerStep) { ct.remainder_columns = [0, 1, 2]; }
   assert.equal(PipelineArtifactError(a), "artifact: remainder columns are not the branch complement");
   // Same rule on the passthrough-remainder fixture (single remainder column 0).
   let pt = DecodePipelineArtifact(CTFixture("v3-ct-passthrough-remainder"));
-  let ct_pt = pt.steps[0].column_transformer;
-  if (ct_pt != null) { ct_pt.remainder_columns = []; }
+  let ct_pt = pt.steps[0].state;
+  if (ct_pt is ColumnTransformerStep) { ct_pt.remainder_columns = []; }
   assert.equal(PipelineArtifactError(pt), "artifact: remainder columns are not the branch complement");
 }
 

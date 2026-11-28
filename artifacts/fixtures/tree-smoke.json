@@ -1,5 +1,4 @@
 {
-  "schema_version": 3,
   "source": "scikit-learn",
   "source_version": "1.8.0",
   "features": [
@@ -13,7 +12,7 @@
       "kind": "simple_imputer",
       "n_features_in": 1,
       "n_features_out": 1,
-      "imputer": {
+      "state": {
         "strategy": "mean",
         "value_kind": "numeric",
         "statistics": [
@@ -26,7 +25,7 @@
       "kind": "standard_scaler",
       "n_features_in": 1,
       "n_features_out": 1,
-      "scaler": {
+      "state": {
         "means": [
           0.0
         ],
@@ -39,42 +38,41 @@
   "estimator": {
     "kind": "decision_tree_classifier",
     "n_features_in": 1,
-    "weights": [],
-    "intercepts": [],
-    "classes": [
-      -3,
-      7
-    ],
-    "nodes": [
-      {
-        "left": 1,
-        "right": 2,
-        "feature": 0,
-        "threshold": 0.0,
-        "probabilities": []
-      },
-      {
-        "left": -1,
-        "right": -1,
-        "feature": -2,
-        "threshold": -2.0,
-        "probabilities": [
-          0.5,
-          0.5
-        ]
-      },
-      {
-        "left": -1,
-        "right": -1,
-        "feature": -2,
-        "threshold": -2.0,
-        "probabilities": [
-          0.0,
-          1.0
-        ]
-      }
-    ],
-    "trees": []
+    "state": {
+      "classes": [
+        -3,
+        7
+      ],
+      "nodes": [
+        {
+          "left": 1,
+          "right": 2,
+          "feature": 0,
+          "threshold": 0.0,
+          "probabilities": []
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "probabilities": [
+            0.5,
+            0.5
+          ]
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "probabilities": [
+            0.0,
+            1.0
+          ]
+        }
+      ]
+    }
   },
-  "model_id": "28fbdd1038fff8d5976fecd7f433c90f12903a8f6de4acc187298a737c1fd4e8"
+  "model_id": "ac08feaf4f3342be720c0c179df9b73df830924c2cf0bc8663b4ff48d37c3fab"
 }

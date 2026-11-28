@@ -1,8 +1,9 @@
 # Heterogeneous v3 pipelines + RandomForest (#76)
 
-End-to-end evidence for `schema_version = 3` heterogeneous
+End-to-end evidence for heterogeneous
 `ColumnTransformer(SimpleImputer+StandardScaler, SimpleImputer+OneHotEncoder) -> RandomForestClassifier`
-pipelines: BTEL SQL trace verification, standalone packed-binary smoke and a
+pipelines (artifacts now in the versionless typed-operator format from #94):
+BTEL SQL trace verification, standalone packed-binary smoke and a
 reproducible storage/latency campaign.
 
 ## BTEL trace verification

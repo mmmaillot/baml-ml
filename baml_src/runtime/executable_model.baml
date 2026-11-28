@@ -7,7 +7,6 @@
 
 class ExecutableModel {
     model_id: string,
-    schema_version: int,
     source_version: string,
     estimator_kind: string,
     features: string[],
@@ -54,11 +53,10 @@ class ExecutionResult {
 function ExecutablePipeline(a: FittedPipelineArtifact) -> ExecutableModel {
     ExecutableModel {
         model_id: a.model_id,
-        schema_version: a.schema_version,
         source_version: a.source_version,
         estimator_kind: a.estimator.kind,
         features: a.features,
-        classes: a.estimator.classes,
+        classes: EstimatorClasses(a.estimator),
         guard: SnapshotGuard { captured: false },
         snapshot_fn: (opts: trace.Options) -> void {
             PipelineModelLoaded(a, $trace = opts);

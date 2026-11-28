@@ -163,7 +163,7 @@ def validate_prediction(result, model, expected, phased):
     if not phased:
         expected_metadata = dict(schema_version=1, model_id=model["model_id"],
                                  estimator_kind=model["estimator"]["kind"],
-                                 operation="predict-proba", classes=model["estimator"]["classes"])
+                                 operation="predict-proba", classes=model["estimator"]["state"]["classes"])
         if any(result.get(k) != v for k, v in expected_metadata.items()):
             raise ValueError("prediction metadata differs from the fitted model")
     actual = np.asarray(result["predictions"])
@@ -214,7 +214,7 @@ def check_errors(out):
         "ragged": dict(batch, rows=[batch["rows"][0], [0.1]]),
         "empty": dict(batch, rows=[]),
         "nonnumeric": dict(batch, rows=[["bad", 3.1, 1.4, 0.2]]),
-        "invalid-model": dict(artifact, schema_version=2),
+        "invalid-model": dict(artifact, schema_version=2),  # stray wire field: rejected by the strict loader
         "wrong-operation": None,
     }
     results = {}
