@@ -14,6 +14,12 @@ This repository uses **trunk-based development** on `main` with mandatory pull r
   - When touching standalone CLI entry points (`baml_src/surface/cli.baml`, `baml_src/runtime/shadow.baml`, `baml.toml`): verify `experiments/standalone/run.sh` or confirm the `standalone-package` CI job passes on `main`.
 - **No force-pushes to `main`.**
 
+## Review and merge
+
+- **P0 or P1 findings** require the implementing agent to reimplement the affected work. Review the revised PR before merging.
+- **P2 or P3 findings** are fixed directly by the reviewing agent. The reviewing agent validates the corrections locally and merges once the required CI checks pass.
+- If a review includes both groups, handle the P0/P1 findings first and review the revised PR.
+
 ## Stories and Kanban (`status/*` labels)
 
 - Backlog stories live in GitHub Issues with label `status/todo`.
