@@ -56,14 +56,14 @@ model_id is the artifact identity supplied by its exporter, not authentication.
 | ObservedTreeTraversal | Standardized rows | Probabilities, labels, visited nodes and leaves |
 | PipelineModelLoaded | Validated v3 fitted artifact | void |
 | PredictLoadedPipeline | Model ID, ordered feature names and heterogeneous input rows | Existing result object on success |
-| ObservedImputeStep | TabularBatch rows (MixedCells | DenseFloat), redacted imputer state | Imputed batch; metadata baml_ml.step_index / baml_ml.step_kind |
+| ObservedImputeStep | `TabularBatch` rows (`MixedCells` or `DenseFloat`), redacted imputer state | Imputed batch; metadata baml_ml.step_index / baml_ml.step_kind |
 | ObservedScaleStep | Imputed batch, redacted scaler state | Standardized DenseFloat batch; step metadata |
 | ObservedOneHotEncode | Batch, redacted categories state | DenseFloat indicator batch (MixedCells->DenseFloat transition); step metadata |
 | ObservedColumnTransformer | Batch, redacted transformer state | Concatenated DenseFloat batch; step metadata |
 | ObservedColumnTransformerBranch | Branch sub-batch, redacted branch state | Branch output batch; baml_ml.branch_name |
 | ObservedForestTraversal | Preprocessed rows | Averaged probabilities, labels and per-row leaf IDs per tree |
 
-Schema 3 step spans carry the two-track `TabularBatch` payload (`kind`, `cells`, `dense`): numeric-only pipelines stay `DenseFloat` (`float[][]`, NaN = missing) end to end, heterogeneous batches stay `MixedCells` until the one-hot / numeric-output column-transformer boundary. Fitted step/estimator state stays `@trace.redact`ed.
+Schema 3 step spans carry the two-track `TabularBatch` payload (`kind`, `cells`, `dense`): numeric-only pipelines stay `DenseFloat` (`float[][]`, NaN = missing) end to end, categorical slices stay `MixedCells` through imputation, including all-null replays. Numeric steps such as imputation and scaling produce `DenseFloat`, as do one-hot encoding and numeric-output column transformers. Fitted step/estimator state stays `@trace.redact`ed.
 
 Prediction stages are children of the prediction span; intermediate helper
 functions are timing-only by default. Label-only inference in Timing, Semantic and Full skips softmax. Adaptive and shadow compute probabilities in memory for trigger evaluation and keep the label replay stages faithful to the requested operation. Binary decision scores are [0,z] (the second score is sklearn's
