@@ -36,7 +36,7 @@ from threadpoolctl import threadpool_info, threadpool_limits
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "artifacts"))
-from export_sklearn import write_artifact
+from export_sklearn import write_artifact_json
 
 MODES = ("off", "timing", "semantic", "full")
 PHASES = ("read_ns", "prepare_ns", "decode_ns", "inference_ns")
@@ -87,7 +87,7 @@ def fit_inputs(out, sizes):
     train[0, 0] = np.nan
     fitted = make_pipeline(SimpleImputer(), StandardScaler(),
                            LogisticRegression(max_iter=10000, tol=1e-10)).fit(train, labels)
-    write_artifact(fitted, iris.feature_names, out / "model.json")
+    write_artifact_json(fitted, iris.feature_names, out / "model.json")
     model = json.loads((out / "model.json").read_text())
     joblib.dump((model["model_id"], model["features"], fitted), out / "model.joblib")
     expected = {}
@@ -162,8 +162,8 @@ def prediction_command(out, mode, size, path=None, model=None, operation="predic
 def validate_prediction(result, model, expected, phased):
     if not phased:
         expected_metadata = dict(schema_version=1, model_id=model["model_id"],
-                                 estimator_kind=model["estimator_kind"],
-                                 operation="predict-proba", classes=model["classes"])
+                                 estimator_kind=model["estimator"]["kind"],
+                                 operation="predict-proba", classes=model["estimator"]["classes"])
         if any(result.get(k) != v for k, v in expected_metadata.items()):
             raise ValueError("prediction metadata differs from the fitted model")
     actual = np.asarray(result["predictions"])

@@ -1,10 +1,10 @@
 # Native inference observation contract v1
 
-This contract covers loaded LinearRegression, LogisticRegression and DecisionTreeClassifier models, plus `schema_version = 3` flexible pipelines (see [flexible pipelines and forests ADR](flexible-pipelines-and-forests.md)). The checked stateless helper API and caller instrumentation have their own trace settings. The original observation modes were validated in [CI run 45953941508](https://github.com/mmmaillot/baml-ml/actions/runs/45953941508).
+This contract covers loaded canonical pipeline models (see [flexible pipelines and forests ADR](flexible-pipelines-and-forests.md)). The checked stateless helper API and caller instrumentation have their own trace settings. The original observation modes were validated in [CI run 45953941508](https://github.com/mmmaillot/baml-ml/actions/runs/45953941508).
 
 ## Native capture modes
 
-Pass `observation = ObservationMode.Semantic` (default), `Full`, `Timing` or `Adaptive` to the linear, logistic or tree loader or preparer. The selected mode and policy are fixed for that loaded handle.
+Pass `observation = ObservationMode.Semantic` (default), `Full`, `Timing` or `Adaptive` to the pipeline loader or preparer (`LoadPipelineModel` / `PreparePipelineModel`). The selected mode and policy are fixed for that loaded handle.
 
 | Mode | Runtime semantic spans | Values | Aggregate profiler |
 |---|---|---|---|
@@ -25,8 +25,8 @@ the standalone experiment. [Adaptive and shadow ADR](adaptive-shadow-observation
 · [Measured evidence](../../experiments/adaptive_shadow/README.md)
 
 ```baml
-let model = LoadLogisticModel("model.json", observation = ObservationMode.Full);
-let p = model.predict_proba(rows, names,
+let model = LoadPipelineModel("model.json", observation = ObservationMode.Full);
+let p = model.predict_proba(NumericCells(rows), names,
   $trace = trace.context(distinct_id = "request-42"));
 ```
 
@@ -44,18 +44,14 @@ model_id is the artifact identity supplied by its exporter, not authentication.
 
 | Semantic span | Full inputs | Full output |
 |---|---|---|
-| PrepareArtifact | None (raw JSON suppressed) | None; errors on invalid preparation |
-| ModelLoaded / TreeModelLoaded | Validated fitted artifact | void |
-| PredictLoadedLinear / PredictLoadedProba / PredictLoadedLabels | Model ID, ordered feature names and input rows | Existing result object on success |
-| ObservedImpute | Raw rows | Imputed rows |
-| ObservedScale | Imputed rows | Standardized rows |
-| ObservedLinear | Standardized rows | Regression values |
-| ObservedDecisionScores | Standardized rows | Decision score matrix |
+| PreparePipelineArtifact | None (raw JSON suppressed) | None; errors on invalid preparation |
+| PipelineModelLoaded | Validated fitted artifact | void |
+| ObservedLinear | Preprocessed rows | Regression values |
+| ObservedDecisionScores | Preprocessed rows | Decision score matrix |
 | ObservedSoftmax | Decision score matrix | Probabilities |
 | ObservedLabels | Decision score matrix, ordered classes | Integer labels |
-| ObservedTreeTraversal | Standardized rows | Probabilities, labels, visited nodes and leaves |
-| PipelineModelLoaded | Validated v3 fitted artifact | void |
-| PredictLoadedPipeline | Model ID, ordered feature names and heterogeneous input rows | Existing result object on success |
+| ObservedTreeTraversal | Preprocessed rows | Probabilities, labels, visited nodes and leaves |
+| PredictLoadedPipeline | Model ID, ordered feature names and input rows as `Cell[][]` in Full mode | Existing result object on success |
 | ObservedImputeStep | `TabularBatch` rows (`MixedCells` or `DenseFloat`), redacted imputer state | Imputed batch; metadata baml_ml.step_index / baml_ml.step_kind |
 | ObservedScaleStep | Imputed batch, redacted scaler state | Standardized DenseFloat batch; step metadata |
 | ObservedOneHotEncode | Batch, redacted categories state | DenseFloat indicator batch (MixedCells->DenseFloat transition); step metadata |
@@ -63,7 +59,7 @@ model_id is the artifact identity supplied by its exporter, not authentication.
 | ObservedColumnTransformerBranch | Branch sub-batch, redacted branch state | Branch output batch; baml_ml.branch_name |
 | ObservedForestTraversal | Preprocessed rows | Averaged probabilities, labels and per-row leaf IDs per tree |
 
-Schema 3 step spans carry the two-track `TabularBatch` payload (`kind`, `cells`, `dense`): numeric-only pipelines stay `DenseFloat` (`float[][]`, NaN = missing) end to end, categorical slices stay `MixedCells` through imputation, including all-null replays. Numeric steps such as imputation and scaling produce `DenseFloat`, as do one-hot encoding and numeric-output column transformers. Fitted step/estimator state stays `@trace.redact`ed.
+Pipeline step spans carry the two-track `TabularBatch` payload (`kind`, `cells`, `dense`): numeric-only pipelines stay `DenseFloat` (`float[][]`, NaN = missing) end to end, categorical slices stay `MixedCells` through imputation, including all-null replays. Numeric steps such as imputation and scaling produce `DenseFloat`, as do one-hot encoding and numeric-output column transformers. Fitted step/estimator state stays `@trace.redact`ed.
 
 Prediction stages are children of the prediction span; intermediate helper
 functions are timing-only by default. Label-only inference in Timing, Semantic and Full skips softmax. Adaptive and shadow compute probabilities in memory for trigger evaluation and keep the label replay stages faithful to the requested operation. Binary decision scores are [0,z] (the second score is sklearn's
@@ -75,7 +71,7 @@ order (no-op without a scaler).
 
 Prepared pipeline/parameter arguments are wrapped in a native @trace.redact
 field for semantic inference spans. The full model artifact is captured in
-ModelLoaded once per load. This is a guarantee about these semantic payloads,
+PipelineModelLoaded once per load. This is a guarantee about these semantic payloads,
 not total storage deduplication, nor an assertion that the underlying BAML
 root or arbitrary caller spans cannot capture a copy of the parameters.
 Retain the load recording or artifact alongside any prediction that refers
@@ -93,7 +89,7 @@ linear_prediction, decision_scores, softmax, one_hot_encoding,
 column_transform, tree_traversal and forest_traversal. Later stages are not called
 after a failed stage. Full captures error values; Semantic captures status
 without payload; Timing relies on native outcome counters.
-Malformed JSON, unsupported or invalid artifact state fail in PrepareArtifact;
+Malformed JSON, unsupported or invalid artifact state fail in PreparePipelineArtifact;
 file-read errors propagate from Load* and are not yet a named contract span.
 Unexpected engine failures are not swallowed by the library.
 

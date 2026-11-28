@@ -50,19 +50,9 @@ TRACE_PATTERNS = [
 # recordings, so these functions must never be renamed.
 # See docs/architecture/observation-contract.md.
 CONTRACT_SPANS = [
-    "PrepareArtifact",
-    "PrepareTreeArtifact",
     "PreparePipelineArtifact",
-    "ModelLoaded",
-    "TreeModelLoaded",
     "PipelineModelLoaded",
-    "PredictLoadedLinear",
-    "PredictLoadedProba",
-    "PredictLoadedLabels",
-    "PredictLoadedTree",
     "PredictLoadedPipeline",
-    "ObservedImpute",
-    "ObservedScale",
     "ObservedImputeStep",
     "ObservedScaleStep",
     "ObservedOneHotEncode",

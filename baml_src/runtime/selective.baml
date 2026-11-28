@@ -43,20 +43,28 @@ function CaptureLazySnapshot(model: ExecutableModel) -> void {
 // @contract(btel-v1)
 function RunSelectiveModel(
     model: ExecutableModel,
-    cells: Cell[][],
+    input: ExecutionInput,
     operation: Operation,
     mode: ObservationMode,
     signals: AdaptiveRowSignals[]? = null,
 ) -> ExecutionResult throws InferenceFailure {
-    model.run(cells, operation, mode, signals = signals)
+    model.run(input, operation, mode, signals = signals)
+}
+
+
+// The single replayed row, keeping the caller's dense/cell representation.
+
+function RowInputOf(input: ExecutionInput, i: int) -> ExecutionInput {
+    if (input is NumericExecutionInput) { return NumericExecutionInput { rows: [input.rows[i]] }; }
+    [input[i]]
 }
 
 
 // @contract(btel-v1)
-function EscalatedRow(model: ExecutableModel, row: Cell[], operation: Operation) -> void
+function EscalatedRow(model: ExecutableModel, row: ExecutionInput, operation: Operation) -> void
     throws InferenceFailure
 {
-    RunSelectiveModel(model, [row], operation, ObservationMode.Full);
+    RunSelectiveModel(model, row, operation, ObservationMode.Full);
 }
 
 
@@ -78,7 +86,7 @@ function AdaptiveSummary() -> void {}
 // @contract(btel-v1)
 function RunAdaptiveCells(
     model: ExecutableModel,
-    cells: Cell[][],
+    input: ExecutionInput,
     features: string[],
     operation: Operation,
     policy: AdaptivePolicy,
@@ -93,7 +101,7 @@ function RunAdaptiveCells(
     let signals: AdaptiveRowSignals[] = [];
     let result = RunSelectiveModel(
         model,
-        cells,
+        input,
         operation,
         ObservationMode.Semantic,
         signals = signals,
@@ -119,7 +127,7 @@ function RunAdaptiveCells(
         for (let row in evaluation.rows) {
             EscalatedRow(
                 model,
-                cells[row.row_index],
+                RowInputOf(input, row.row_index),
                 operation,
                 $trace = EscalationOptions(row),
             );
@@ -137,7 +145,7 @@ function RunAdaptive(
     operation: Operation,
     policy: AdaptivePolicy,
 ) -> ExecutionResult throws InferenceFailure {
-    RunAdaptiveCells(model, NumericCells(x), features, operation, policy)
+    RunAdaptiveCells(model, NumericExecutionInput { rows: x }, features, operation, policy)
 }
 
 function CollectPipelineSignals(signals: AdaptiveRowSignals[], input: TabularBatch, exec: PipelineExecution, run: PipelineRun, is_classifier: bool) -> void {

@@ -16,14 +16,14 @@ context and evidence live in the sibling ADRs (`inference-first.md`,
     │            executable_model.baml, direct_spans.baml, selective.baml, adaptive.baml, triggers.baml, shadow.baml
     ▼
  observability/  ObservationMode policy + semantic stage spans (@contract(btel-v1), frozen names)
-    │            policy.baml, legacy_spans.baml, pipeline_spans.baml
+    │            policy.baml, estimator_spans.baml, pipeline_spans.baml
     ▼
  contracts/      data-only JSON schemas + static validation, no tracing
-    │            invariants.baml, legacy.baml (schema 1 & 2), pipeline.baml, pipeline_validation.baml (schema 3)
+    │            invariants.baml, pipeline.baml, pipeline_validation.baml (canonical pipeline contract)
     ▼
  kernels/        pure math and tabular transforms, no tracing
                  primitives.baml, tabular.baml, imputer/scaler/one_hot/column_transformer,
-                 linear.baml, logistic.baml, tree.baml, forest.baml, legacy_pipeline.baml
+                 linear.baml, logistic.baml, tree.baml, forest.baml
 
  tests/          all *_test.baml suites and CI probes (never packaged; staged out by stage_runtime.sh)
 ```
@@ -57,13 +57,16 @@ runs inside the BAML runtime.
   file names and in `artifacts/baml_ml_export/` module names
   (`check_architecture.py`). `schema_version` is wire-level JSON data only;
   versionless canonical APIs (`export_artifact`, `ExecutableModel`, …) are the
-  norm, with old names kept only as explicit backward-compatible aliases.
+  norm.
 - **Size and layering limits**: non-test `.baml` files are ≤ 300 lines and sit
   in exactly one declared layer; `tests/` exists only at the top level.
 - **Two-track tabular batches**: `kernels/tabular.baml` carries data as
   `TabularBatch` (`MixedCells` or `DenseFloat`). Categorical slices stay mixed
   through imputation. Numeric steps and encoders produce dense batches, and
-  terminal estimators use a dense batch directly.
+  terminal estimators use a dense batch directly. Numeric-only artifacts keep
+  the dense `float[][]` matrix from the wire entry (`NumericExecutionInput`,
+  NaN = missing) end to end, without Cell boxing; only heterogeneous artifacts
+  materialize the cell matrix.
 
 ## 3. Extension playbooks
 
@@ -93,7 +96,7 @@ runs inside the BAML runtime.
 1. **Exporter**: add an adapter to `estimators.py` and register it in
    `ESTIMATOR_EXPORTERS`. Reuse an existing kind when it represents the
    fitted state and prediction semantics. Add coverage in `check_export.py`
-   and an oracle fixture in `artifacts/generate_v3_fixtures.py`.
+   and an oracle fixture in `artifacts/generate_fixtures.py`.
 2. **New operations**: extend `contracts/pipeline.baml` and
    `pipeline_validation.baml` with fitted-state validation. Add a trace-free
    kernel and conformance mutations.
@@ -104,7 +107,7 @@ runs inside the BAML runtime.
    and Shadow execution.
 4. **Docs/tests**: update the contract and demonstrate sklearn parity in
    the native tests and relevant harnesses. The single-format migration is
-   tracked in [#91](https://github.com/mmmaillot/baml-ml/issues/91).
+   tracked in [#91](https://github.com/mmmaillot/baml-ml/issues/91), [#93](https://github.com/mmmaillot/baml-ml/issues/93) and [#94](https://github.com/mmmaillot/baml-ml/issues/94).
 
 ### How to add an Adaptive/Shadow trigger
 

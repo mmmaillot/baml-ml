@@ -1,5 +1,6 @@
 """Assertions and forensic queries for the unmodified native runtime."""
 
+import copy
 import math
 from pathlib import Path
 
@@ -48,7 +49,7 @@ def row_reasons(records, name):
 
 def adaptive_calls(records):
     calls = []
-    for root in named(records, "RunAdaptive"):
+    for root in named(records, "RunAdaptiveCells"):
         children = [span for span in records if span["parent"] == root["id"]]
         assert payload_free(root)
         assert tagged(root, "model_id")
@@ -72,18 +73,18 @@ def adaptive_calls(records):
 
 
 def verify_adaptive_batch(records, expected, model_id, operation):
-    names = ["ObservedImpute", "ObservedScale", "ObservedDecisionScores",
+    names = ["ObservedImputeStep", "ObservedScaleStep", "ObservedDecisionScores",
              "ObservedLabels" if operation == "predict" else "ObservedSoftmax"]
     assert not named(records, "ObservedSoftmax" if operation == "predict" else "ObservedLabels")
     rows = named(records, "EscalatedRow")
     assert row_reasons(records, "EscalatedRow") == expected
     if expected:
-        assert snapshot_ids(records, "ModelLoaded") == [(model_id, None)]
-        assert len(named(records, "ModelLoaded")) == 2
+        assert snapshot_ids(records, "PipelineModelLoaded") == [(model_id, None)]
+        assert len(named(records, "PipelineModelLoaded")) == 2
     else:
-        assert not snapshot_ids(records, "ModelLoaded")
-        assert len(named(records, "ModelLoaded")) == 1
-    root = one(records, "RunAdaptive")
+        assert not snapshot_ids(records, "PipelineModelLoaded")
+        assert len(named(records, "PipelineModelLoaded")) == 1
+    root = one(records, "RunAdaptiveCells")
     main = one(records, "RunSelectiveModel")
     assert main["parent"] == root["id"] and payload_free(main)
     for name in names:
@@ -114,9 +115,31 @@ def strip_type_info(value):
     return value
 
 
+def canonical_artifact(kind, weights, intercepts, classes, model_id, nodes=None):
+    """Single-feature canonical pipeline artifact (imputer -> scaler -> estimator)."""
+    return {
+        "schema_version": 3,
+        "source": "scikit-learn",
+        "source_version": "1.8.0",
+        "model_id": model_id,
+        "features": ["x"],
+        "input_kinds": [],
+        "steps": [
+            {"kind": "simple_imputer", "n_features_in": 1, "n_features_out": 1,
+             "imputer": {"strategy": "mean", "value_kind": "numeric",
+                         "statistics": [0.0], "fill_strings": []}},
+            {"kind": "standard_scaler", "n_features_in": 1, "n_features_out": 1,
+             "scaler": {"means": [0.0], "scales": [1.0]}},
+        ],
+        "estimator": {"kind": kind, "n_features_in": 1, "weights": weights,
+                      "intercepts": intercepts, "classes": classes,
+                      "nodes": nodes or [], "trees": []},
+    }
+
+
 def verify_diffs(records, sql_rows, champion, challenger, operation):
     model_ids = {"champion": champion["model_id"], "challenger": challenger["model_id"]}
-    kind = champion["estimator_kind"]
+    kind = champion["estimator"]["kind"]
     tree = kind == "decision_tree_classifier"
     root = one(records, "ShadowBatch")
     for key, value in (("champion_model_id", model_ids["champion"]),
@@ -127,7 +150,7 @@ def verify_diffs(records, sql_rows, champion, challenger, operation):
     parent = one(records, "ShadowEscalatedRow")
     assert parent["parent"] == root["id"]
     assert row_reasons(records, "ShadowEscalatedRow")[0][0] == 0
-    assert snapshot_ids(records, "TreeModelLoaded" if tree else "ModelLoaded") == [
+    assert snapshot_ids(records, "PipelineModelLoaded") == [
         (model_ids[role], role) for role in model_ids
     ]
     main_passes = [span for span in named(records, "RunSelectiveModel") if span["parent"] == root["id"]]
@@ -145,7 +168,7 @@ def verify_diffs(records, sql_rows, champion, challenger, operation):
         assert stage not in values.setdefault(role, {})
         values[role][stage] = {"inputs": strip_type_info(inputs), "output": strip_type_info(output)}
 
-    stages = ["ObservedImpute", "ObservedScale"]
+    stages = ["ObservedImputeStep", "ObservedScaleStep"]
     if tree:
         stages.append("ObservedTreeTraversal")
     elif kind == "linear":
@@ -155,10 +178,11 @@ def verify_diffs(records, sql_rows, champion, challenger, operation):
     for role, expected in (("champion", 0.0), ("challenger", 2.0)):
         result = values[role]
         assert set(result) == set(stages)
-        imputed = result["ObservedImpute"]
-        scaled = result["ObservedScale"]
-        assert imputed["inputs"]["x"] == [[{"$float": "NaN"}]]
-        assert imputed["output"]["x"] == scaled["inputs"]["x"] == scaled["output"]["x"] == [[expected]]
+        imputed = result["ObservedImputeStep"]
+        scaled = result["ObservedScaleStep"]
+        assert imputed["inputs"]["batch"]["dense"] == [[{"$float": "NaN"}]]
+        assert (imputed["output"]["dense"] == scaled["inputs"]["batch"]["dense"]
+                == scaled["output"]["dense"] == [[expected]])
         assert result[stages[2]]["inputs"]["x"] == [[expected]]
         if tree:
             traversal = result["ObservedTreeTraversal"]["output"]
@@ -183,9 +207,7 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
     cap_zero = write_json(out / "cap-zero.json", {"max_escalated_rows": 0})
     invalid_policy = out / "bad-policy.json"
     invalid_policy.write_text("{")
-    logistic = dict(fixture("binary"), model_id="adaptive-binary", features=["x"],
-                    imputer_means=[0.0], scaler_means=[0.0], scaler_scales=[1.0],
-                    weights=[[2.0]], intercepts=[0.0])
+    logistic = canonical_artifact("logistic_binary", [[2.0]], [0.0], [0, 1], "adaptive-binary")
     model = write_json(out / "adaptive-model.json", logistic)
     healthy = write_json(out / "adaptive-healthy.json", dict(features=["x"], rows=[[2]]))
     mixed = write_json(out / "adaptive-mixed.json", dict(features=["x"], rows=[[2], [None], [5], [0], [1]]))
@@ -208,21 +230,21 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
         }
         calls = adaptive_calls(records)
         assert calls == [{"rows": expected, "summary": summary}]
-        adaptive[name] = {**calls[0], "snapshots": snapshot_ids(records, "ModelLoaded")}
+        adaptive[name] = {**calls[0], "snapshots": snapshot_ids(records, "PipelineModelLoaded")}
 
     outputs, records = repeat_probe(model)
-    assert [row["value"] for row in outputs] == [[1], [1, 0, 1, 0, 1], [0]]
+    assert [row["labels"] for row in outputs] == [[1], [1, 0, 1, 0, 1], [0]]
     records = spans(records)
     assert row_reasons(records, "EscalatedRow") == [*mixed_reasons, (0, "low_margin")]
-    assert snapshot_ids(records, "ModelLoaded") == [(logistic["model_id"], None)]
-    assert len(named(records, "ModelLoaded")) == 2
+    assert snapshot_ids(records, "PipelineModelLoaded") == [(logistic["model_id"], None)]
+    assert len(named(records, "PipelineModelLoaded")) == 2
     calls = adaptive_calls(records)
     assert [call["rows"] for call in calls] == [[], mixed_reasons, [(0, "low_margin")]]
-    adaptive["repeated_handle"] = {"calls": calls, "snapshots": snapshot_ids(records, "ModelLoaded")}
+    adaptive["repeated_handle"] = {"calls": calls, "snapshots": snapshot_ids(records, "PipelineModelLoaded")}
     bad_features = write_json(out / "adaptive-wrong-features.json", dict(features=["y"], rows=[[2]]))
     execute("adaptive-wrong-features", predict(model, bad_features, "adaptive"), expected_exit=1)
     records = spans(query("adaptive-wrong-features"))
-    failure = one(records, "RunAdaptive")
+    failure = one(records, "RunAdaptiveCells")
     assert failure["status"] == "user_error" and payload_free(failure)
     assert tagged(failure, "model_id") == logistic["model_id"]
     assert not named(records, "RunSelectiveModel")
@@ -232,14 +254,19 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
     execute("invalid-policy", predict(model, healthy, "adaptive", invalid_policy), expected_exit=1)
     execute("misapplied-policy", predict(model, healthy, "semantic", policy), expected_exit=1)
 
-    linear = {**logistic, "estimator_kind": "linear", "classes": []}
+    linear = canonical_artifact("linear", [[2.0]], [0.0], [], "linear-base")
     tree = fixture("tree-smoke")
+    tree_challenger = copy.deepcopy(tree)
+    tree_challenger["estimator"]["nodes"][0]["threshold"] = 1.0
+
+    def with_estimator(base, **fields):
+        return dict(base, estimator={**base["estimator"], **fields})
+
     cases = [
-        ("linear", linear, dict(linear, weights=[[-1.0]], intercepts=[1.0]), "predict"),
-        ("logistic", dict(logistic, weights=[[1.0]], intercepts=[-2.0]),
-         dict(logistic, weights=[[1.0]], intercepts=[0.0]), "predict-proba"),
-        ("tree", tree, dict(tree, nodes=[dict(tree["nodes"][0], threshold=1.0), *tree["nodes"][1:]]),
-         "predict-proba"),
+        ("linear", linear, with_estimator(linear, weights=[[-1.0]], intercepts=[1.0]), "predict"),
+        ("logistic", with_estimator(logistic, weights=[[1.0]], intercepts=[-2.0]),
+         with_estimator(logistic, weights=[[1.0]], intercepts=[0.0]), "predict-proba"),
+        ("tree", tree, tree_challenger, "predict-proba"),
     ]
     data = write_json(out / "shadow-mixed.json", dict(features=["x"], rows=[[None], [5], [1]]))
     result, _ = execute("shadow-default-policy", shadow(model, model, data, None, "predict"))
@@ -248,8 +275,11 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
     diffs = {}
     for name, champion, challenger, operation in cases:
         champion = dict(champion, model_id=f"{name}-champion")
-        challenger = dict(challenger, model_id=f"{name}-challenger", imputer_means=[2.0],
-                          scaler_means=[1.0], scaler_scales=[0.5])
+        challenger = copy.deepcopy(challenger)
+        challenger["model_id"] = f"{name}-challenger"
+        challenger["steps"][0]["imputer"]["statistics"] = [2.0]
+        challenger["steps"][1]["scaler"]["means"] = [1.0]
+        challenger["steps"][1]["scaler"]["scales"] = [0.5]
         a = write_json(out / f"{name}-champion.json", champion)
         b = write_json(out / f"{name}-challenger.json", challenger)
         case = f"diff-{name}"
@@ -262,7 +292,8 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
         diffs[name]["summary"] = result["summary"]
 
     a = write_json(out / "overflow-champion.json", dict(linear, model_id="overflow-champion"))
-    b = write_json(out / "overflow-challenger.json", dict(linear, model_id="overflow-challenger", weights=[[1e308]]))
+    b = write_json(out / "overflow-challenger.json",
+                    dict(with_estimator(linear, weights=[[1e308]]), model_id="overflow-challenger"))
     result, _ = execute("isolated-overflow", shadow(a, b, data, cap_zero, "predict"))
     assert result["predictions"] == [0.0, 10.0, 2.0]
     summary = result["summary"]
@@ -275,7 +306,7 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
     assert tagged(failure, "source_version") == linear["source_version"]
     assert failure["error"]["error"]["stage"] == summary["challenger_error"]["stage"]
     assert not named(records, "ShadowEscalatedRow")
-    snapshots = snapshot_ids(records, "ModelLoaded")
+    snapshots = snapshot_ids(records, "PipelineModelLoaded")
     assert snapshots == [("overflow-champion", "champion"), ("overflow-challenger", "challenger")]
     execute("champion-overflow", shadow(b, a, data, policy, "predict"), expected_exit=1)
     execute("shadow-invalid-policy", shadow(a, b, data, invalid_policy, "predict"), expected_exit=1)

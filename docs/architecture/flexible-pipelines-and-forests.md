@@ -1,13 +1,14 @@
 # ADR: flexible pipelines (schema v3) and random forests
 
-Status: accepted, 2026-11-27. Implements #73, #74, #75 and #76 (re-landing
-the reverted #72 RandomForestClassifier work as a v3 terminal estimator).
-Supersedes the rigid three-step `SimpleImputer -> StandardScaler -> Estimator`
-restriction of v1/v2, which remain 100% unchanged.
+Status: accepted, 2026-11-27; made the sole artifact format by #93. Implements
+#73, #74, #75 and #76 (re-landing the reverted #72 RandomForestClassifier work
+as a pipeline terminal estimator), superseding the rigid three-step
+`SimpleImputer -> StandardScaler -> Estimator` restriction of the retired
+schema 1 & 2 artifacts.
 
 ## Decision
 
-Introduce a backward-compatible `schema_version = 3` data-only artifact for
+Introduce the canonical `schema_version = 3` data-only artifact for
 arbitrary-length sequential pipelines:
 
 ```
@@ -30,8 +31,8 @@ estimator: { kind, n_features_in, weights, intercepts, classes, nodes, trees }
 - Heterogeneous batch rows are `(float | string | null)[][]`, decoded into a
   unified cell matrix and validated per column kind at request time
   (`InferenceFailure { stage: "input_validation" }` on type mismatch,
-  non-finite float, wrong order/count). Numeric-only JSON batches remain fully
-  compatible with v1/v2 and all-numeric v3 pipelines.
+  non-finite float, wrong order/count). Numeric-only JSON batches use the
+  `DenseFloat` track end to end (NaN = missing).
 - The per-step `n_features_in -> n_features_out` chain (including the terminal
   estimator) is validated once at prepare/load time; column kinds are tracked
   statically through the chain and the terminal estimator input must be all
@@ -103,9 +104,13 @@ and `score_delta` work unchanged on forest averaged probabilities. Failure stage
 
 ## Consequences
 
-- v1/v2 artifacts, loaders, `BatchOutput` and `ShadowOutput` are unchanged;
-  dispatch is on `schema_version`.
-- `SelectiveModel.run_fn` now passes the cell matrix; v1/v2 selective paths
-  convert to `float[][]` with strict rejection of string cells.
-- `ShadowInput.rows` widened to `(float | string | null)[][]`; numeric-only
-  shadow inputs decode unchanged.
+- The legacy schema 1 & 2 artifacts, readers, loaders and exporters were
+  removed by #93; `BatchOutput` (`schema_version = 1`) and `ShadowOutput` wire
+  contracts are unchanged.
+- The execution engine is two-track: numeric-only artifacts keep the dense
+  `float[][]` wire matrix (`NaN` = missing) on the `DenseFloat` track end to
+  end; Full observation materializes a separate `Cell[][]` trace payload.
+  Heterogeneous artifacts use `Cell[][]`
+  and switch to `DenseFloat` at the first numeric-output boundary. A batch
+  flagged `finite` after imputation/scaling skips later finiteness re-scans.
+- `ShadowInput.rows` is `(float | string | null)[][]`.

@@ -37,7 +37,7 @@
   <g transform="translate(208,76)">
     <rect width="164" height="226" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
     <text x="82" y="26" text-anchor="middle" class="h">1 · Impute (mean)</text>
-    <text x="82" y="44" text-anchor="middle" class="span">ObservedImpute</text>
+    <text x="82" y="44" text-anchor="middle" class="span">ObservedImputeStep</text>
     <line x1="14" y1="56" x2="150" y2="56" stroke="#d0d7de"/>
     <text x="150" y="84" text-anchor="end" class="v hl">5.854</text><text x="14" y="84" class="k">← mean</text>
     <text x="150" y="114" text-anchor="end" class="v">3.000</text>
@@ -51,7 +51,7 @@
   <g transform="translate(396,76)">
     <rect width="164" height="226" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
     <text x="82" y="26" text-anchor="middle" class="h">2 · Standardize</text>
-    <text x="82" y="44" text-anchor="middle" class="span">ObservedScale</text>
+    <text x="82" y="44" text-anchor="middle" class="span">ObservedScaleStep</text>
     <line x1="14" y1="56" x2="150" y2="56" stroke="#d0d7de"/>
     <text x="14" y="84" class="k">z =</text><text x="150" y="84" text-anchor="end" class="v">0.000</text>
     <text x="150" y="114" text-anchor="end" class="v">−0.108</text>

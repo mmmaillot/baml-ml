@@ -6,13 +6,11 @@
 
 class ConformanceBase {
   id string
-  schema_version int
   file string
 }
 
 class ConformanceMutation {
   id string
-  schema_version int
   file string
   expect_error_contains string
 }
@@ -35,23 +33,13 @@ function Contains(haystack: string, needle: string) -> bool {
   haystack.split(needle).length() > 1
 }
 
-function ValidateBySchema(schema_version: int, raw: string) -> string {
-  if (schema_version == 1) { return ArtifactError(DecodeFittedArtifact(raw)); }
-  if (schema_version == 2) { return TreeArtifactError(DecodeTreeArtifact(raw)); }
+// Every catalog entry goes through the single canonical validator and loader.
+
+function ValidateArtifact(raw: string) -> string {
   PipelineArtifactError(DecodePipelineArtifact(raw))
 }
 
-function LoadV1(raw: string) -> string {
-  PrepareArtifact(raw, null);
-  "loaded"
-}
-
-function LoadV2(raw: string) -> string {
-  PrepareTreeArtifact(raw);
-  "loaded"
-}
-
-function LoadV3(raw: string) -> string {
+function LoadCanonical(raw: string) -> string {
   PreparePipelineArtifact(raw);
   "loaded"
 }
@@ -59,32 +47,22 @@ function LoadV3(raw: string) -> string {
 // "loaded" on success, otherwise the InvalidArgument message. Any other
 // exception type does not match the catch arm and fails the test outright.
 
-function LoadMessageBySchema(schema_version: int, raw: string) -> string {
-  if (schema_version == 1) {
-    LoadV1(raw) catch (e) {
-      let a: baml.errors.InvalidArgument => a.message,
-    }
-  } else if (schema_version == 2) {
-    LoadV2(raw) catch (e) {
-      let a: baml.errors.InvalidArgument => a.message,
-    }
-  } else {
-    LoadV3(raw) catch (e) {
-      let a: baml.errors.InvalidArgument => a.message,
-    }
+function LoadMessage(raw: string) -> string {
+  LoadCanonical(raw) catch (e) {
+    let a: baml.errors.InvalidArgument => a.message,
   }
 }
 
 test "conformance_bases_validate_clean_and_load" {
   let catalog = LoadConformanceCatalog();
   assert.equal(catalog.schema, 1)
-  assert.is_true(catalog.bases.length() >= 6)
+  assert.is_true(catalog.bases.length() >= 2)
   let failures: string[] = [];
   for (let b in catalog.bases) {
     let raw = baml.fs.read(ConformancePath(b.file));
-    let err = ValidateBySchema(b.schema_version, raw);
+    let err = ValidateArtifact(raw);
     if (err != "") { failures.push(b.id + " validator: " + err); }
-    let load_msg = LoadMessageBySchema(b.schema_version, raw);
+    let load_msg = LoadMessage(raw);
     if (load_msg != "loaded") { failures.push(b.id + " load error: " + load_msg); }
   }
   assert.equal(failures, [])
@@ -92,13 +70,13 @@ test "conformance_bases_validate_clean_and_load" {
 
 test "conformance_invalid_mutations_rejected_at_validate_and_load" {
   let catalog = LoadConformanceCatalog();
-  assert.is_true(catalog.mutations.length() >= 30)
+  assert.is_true(catalog.mutations.length() >= 19)
   let failures: string[] = [];
   for (let m in catalog.mutations) {
     let raw = baml.fs.read(ConformancePath(m.file));
-    let err = ValidateBySchema(m.schema_version, raw);
+    let err = ValidateArtifact(raw);
     if (!Contains(err, m.expect_error_contains)) { failures.push(m.id + " validator: " + err); }
-    let load_msg = LoadMessageBySchema(m.schema_version, raw);
+    let load_msg = LoadMessage(raw);
     if (load_msg == "loaded") { failures.push(m.id + " loaded despite invalid mutation"); }
     else if (!Contains(load_msg, m.expect_error_contains)) { failures.push(m.id + " load error: " + load_msg); }
   }
@@ -108,25 +86,23 @@ test "conformance_invalid_mutations_rejected_at_validate_and_load" {
 test "conformance_non_finite_parameters_rejected_in_memory" {
   // JSON has no non-finite float form, so these mutations are applied to
   // decoded artifacts directly; IsFinite must reject both NaN and +-inf.
-  let v1 = DecodeFittedArtifact(baml.fs.read("artifacts/fixtures/iris.json"));
-  v1.weights[0][0] = float.nan();
-  assert.equal(ArtifactError(v1), "artifact: non-finite weight")
-  let v1b = DecodeFittedArtifact(baml.fs.read("artifacts/fixtures/iris.json"));
-  v1b.scaler_scales[0] = float.inf();
-  assert.equal(ArtifactError(v1b), "artifact: invalid preprocessing parameters")
-  let v1c = DecodeFittedArtifact(baml.fs.read("artifacts/fixtures/iris.json"));
-  v1c.imputer_means[0] = float.nan();
-  assert.equal(ArtifactError(v1c), "artifact: invalid preprocessing parameters")
-  let v3 = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/v3-synthetic.json")));
+  let v3 = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/synthetic.json")));
   let ct = v3.steps[0].column_transformer;
   if (ct != null) {
     let sc = ct.branches[0].steps[0].scaler;
     if (sc != null) { sc.scales[0] = float.nan(); }
   }
   assert.equal(PipelineArtifactError(v3), "artifact: invalid scaler parameters")
-  let v3b = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/v3-synthetic.json")));
+  let v3b = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/synthetic.json")));
   v3b.estimator.weights[0][0] = float.inf();
   assert.equal(PipelineArtifactError(v3b), "artifact: non-finite weight")
+  let iris = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/iris.json"));
+  iris.estimator.weights[0][0] = float.nan();
+  assert.equal(PipelineArtifactError(iris), "artifact: non-finite weight")
+  let iris2 = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/iris.json"));
+  let sc2 = iris2.steps[0].imputer;
+  if (sc2 != null) { sc2.statistics[0] = float.inf(); }
+  assert.equal(PipelineArtifactError(iris2), "artifact: non-finite imputer statistic")
 }
 
 test "internal_enums_parse_once_at_wire_boundaries" {

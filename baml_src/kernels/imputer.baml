@@ -1,4 +1,4 @@
-// Mean imputation: legacy float[][] core and v3 Cell[][] step core.
+// Mean imputation: float[][] core and Cell[][] step core.
 // Inference-only implementation; training code is preserved at pre-inference-cleanup.
 
 
@@ -135,7 +135,8 @@ function ImputerStepCore(b: TabularBatch, imp: SimpleImputerStep) -> BatchResult
   let r = ImputerTransformCore(x, MeanImputer { means: imp.statistics, n_features: n }, validated_state = true);
   if (err == "" && imp.value_kind == "numeric") { err = r.error; }
   if (err == "" && imp.value_kind == "numeric") {
-    return BatchResult { ok: true, batch: DenseBatch(r.x), error: "" };
+    // Numeric imputation replaces NaN and rejects Inf: output is finite.
+    return BatchResult { ok: true, batch: DenseFiniteBatch(r.x), error: "" };
   }
   BatchResult { ok: false, batch: MixedBatch([]), error: err }
 }

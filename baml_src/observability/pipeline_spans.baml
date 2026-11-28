@@ -75,8 +75,9 @@ function RunOneStep(cur: TabularBatch, s: PipelineStep, index: int, opts: trace.
     let sc = s.scaler;
     if (sc == null) { throw InferenceFailure { stage: "standardization", message: "artifact: malformed standard_scaler step" }; }
     let out = ObservedScaleStep(cur, TracePrivate<ScalerStep> { value: sc }, $trace = StepOptions(opts, index, s.kind));
-    // Scaler output is dense: aggregate z-scores without unboxing cells.
-    MergeScalerAbsMax(exec, BatchDense(out));
+    // Scaler output is dense: aggregate z-scores without unboxing cells, but
+    // only when row signals are actually collected.
+    if (exec.collect) { MergeScalerAbsMax(exec, BatchDense(out)); }
     return out;
   }
   if (s.kind == "one_hot_encoder") {
@@ -177,7 +178,13 @@ function ColumnTransformerStepCore(b: TabularBatch, step: PipelineStep, opts: tr
     err = "column_transform: branch output dimension mismatch";
   }
   if (err == "") {
-    BatchResult { ok: true, batch: DenseBatch(out), error: "" }
+    // Branch pipeline steps output finite values and passthrough preserves
+    // the input, so a finite dense input yields a finite dense output.
+    if (b.kind == StorageKind.DenseFloat && b.finite) {
+      BatchResult { ok: true, batch: DenseFiniteBatch(out), error: "" }
+    } else {
+      BatchResult { ok: true, batch: DenseBatch(out), error: "" }
+    }
   } else {
     BatchResult { ok: false, batch: MixedBatch([]), error: err }
   }

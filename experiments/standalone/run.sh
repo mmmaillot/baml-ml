@@ -108,7 +108,7 @@ for sample in iris diabetes binary; do
       > "$CASE/output.json" 2> "$CASE/run.stderr" || { cat "$CASE/run.stderr"; exit 1; }
     jq -e --arg op "$operation" --arg s "$sample" --slurpfile a "$CASE/model.json" --slurpfile ref "$FIX/reference.json" '
       def near($a;$b): if ($b|type)=="array" then (($a|type)=="array" and ($a|length)==($b|length) and ([range(0;($b|length)) as $i|near($a[$i];$b[$i])]|all)) else (($a|type)=="number" and (($a-$b)|fabs)<1e-9) end;
-      .schema_version==1 and .model_id==$a[0].model_id and .estimator_kind==$a[0].estimator_kind and .classes==$a[0].classes and .operation==$op and near(.predictions;(if $op=="predict-proba" then $ref[0][$s].probs else $ref[0][$s].prediction end))
+      .schema_version==1 and .model_id==$a[0].model_id and .estimator_kind==$a[0].estimator.kind and .classes==$a[0].estimator.classes and .operation==$op and near(.predictions;(if $op=="predict-proba" then $ref[0][$s].probs else $ref[0][$s].prediction end))
     ' "$CASE/output.json"
     query spans "SELECT span_id AS span_id, parent_span_id AS parent_span_id, span_name AS span_name, status AS status, input_args AS input_args, output_value AS output_value, context_metadata['baml_ml.model_id'] AS model_id FROM spans ORDER BY start_time"
     query profiler "SELECT function_name AS function_name, invocation_count AS invocation_count FROM profiler"
@@ -116,18 +116,19 @@ for sample in iris diabetes binary; do
       import "btel_jq" as btel;
       def row($n): [btel::named_rows[]|select(.span_name==("user."+$n))]|if length==1 then .[0] else error("missing or duplicate span "+$n) end;
       .outcome.status=="complete" and (
-        (if $s=="diabetes" then "PredictLoadedLinear" elif $op=="predict-proba" then "PredictLoadedProba" else "PredictLoadedLabels" end) as $root |
-        row($root) as $p | row("ObservedImpute") as $i | row("ObservedScale") as $z |
-        row("ModelLoaded").input_args.artifact.model_id==$a[0].model_id and
+        row("PredictLoadedPipeline") as $p | row("ObservedImputeStep") as $i | row("ObservedScaleStep") as $z |
+        row("PipelineModelLoaded").input_args.artifact.model_id==$a[0].model_id and
         ([$p,$i,$z]|all(.model_id==$a[0].model_id and .status=="return")) and
-        $i.parent_span_id==$p.span_id and $z.parent_span_id==$p.span_id and $i.input_args.x[0][0]["$float"]=="NaN" and
+        $p.input_args.cells[0][0].kind=="null" and $p.input_args.cells[0][1].kind=="number" and
+        ($p.input_args.execution.value | has("$redacted")) and
+        $i.parent_span_id==$p.span_id and $z.parent_span_id==$p.span_id and $i.input_args.batch.dense[0][0]["$float"]=="NaN" and
         (if $s=="diabetes" then row("ObservedLinear").parent_span_id==$p.span_id else row("ObservedDecisionScores").parent_span_id==$p.span_id and (if $op=="predict-proba" then row("ObservedSoftmax").parent_span_id==$p.span_id else row("ObservedLabels").parent_span_id==$p.span_id end) end)
       )
     ' "$CASE/spans.json" || { cat "$CASE/spans.json"; exit 1; }
     jq -e -L "$ROOT/scripts" '
       import "btel_jq" as btel;
       def calls($n): ([btel::named_rows[]|select(.function_name==("user."+$n))|.invocation_count]|add // 0);
-      .outcome.status=="complete" and calls("DecodeFittedArtifact")==1 and calls("ArtifactError")==1 and calls("ModelLoaded")==1
+      .outcome.status=="complete" and calls("DecodePipelineArtifact")==1 and calls("PipelineArtifactError")==1 and calls("PipelineModelLoaded")==1
     ' "$CASE/profiler.json" || { cat "$CASE/profiler.json"; exit 1; }
     echo "Packed offline reference and traces passed: $sample $operation"
   done
@@ -170,9 +171,11 @@ for mode in semantic timing off; do
   else
     query spans "SELECT span_name AS span_name, input_args AS input_args, output_value AS output_value FROM spans"
     if [ "$mode" = semantic ]; then
-      jq -e -L "$ROOT/scripts" 'import "btel_jq" as btel; [btel::named_rows[]|select(.span_name=="user.PredictLoadedProba" or .span_name=="user.ObservedImpute" or .span_name=="user.ObservedScale" or .span_name=="user.ObservedDecisionScores" or .span_name=="user.ObservedSoftmax")]|length==5 and all(.input_args==null and .output_value==null)' "$CASE/spans.json"
+      jq -e -L "$ROOT/scripts" 'import "btel_jq" as btel; [btel::named_rows[]|select(.span_name=="user.PredictLoadedPipeline" or .span_name=="user.ObservedImputeStep" or .span_name=="user.ObservedScaleStep" or .span_name=="user.ObservedDecisionScores" or .span_name=="user.ObservedSoftmax")]|length==5 and all(.input_args==null and .output_value==null)' "$CASE/spans.json"
     else
-      jq -e -L "$ROOT/scripts" 'import "btel_jq" as btel; [btel::named_rows[]|select(.span_name=="user.PredictLoadedProba" or .span_name=="user.ObservedImpute")]|length==0' "$CASE/spans.json"
+      jq -e -L "$ROOT/scripts" 'import "btel_jq" as btel; [btel::named_rows[]|select(.span_name=="user.PredictLoadedPipeline" or .span_name=="user.ObservedImputeStep")]|length==0' "$CASE/spans.json"
+      query profiler "SELECT function_name AS function_name, invocation_count AS invocation_count FROM profiler WHERE function_name IN ('user.BatchRowsNumeric', 'user.BatchCells', 'user.CellOf', 'user.NumericCells', 'user.MergeScalerAbsMax')"
+      jq -e '.rows==[["user.BatchRowsNumeric",1]]' "$CASE/profiler.json"
     fi
   fi
   echo "Packed mode passed: $mode"

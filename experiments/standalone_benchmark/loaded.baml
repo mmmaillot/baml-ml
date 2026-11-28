@@ -14,23 +14,25 @@ function loaded(model: string, input: string, calls: int, warmups: int) -> Loade
   let read_ns = reading.elapsed().to_nanoseconds();
 
   let preparing = baml.time.Instant.now();
-  let m = PrepareLogisticModel(raw_model, observation = ObservationMode.Timing);
+  let m = PreparePipelineModel(raw_model, observation = ObservationMode.Timing);
   let prepare_ns = preparing.elapsed().to_nanoseconds();
 
   let decoding = baml.time.Instant.now();
-  let batch = DecodeBatchInput(raw_input);
-  let rows = BatchRows(batch);
+  let batch = baml.json.decode<TabularBatchInput>(raw_input);
+  let rows = BatchRowsNumeric(batch, batch.features.length());
+  if (!rows.ok) { throw baml.errors.InvalidArgument { message: rows.error }; }
+  let cells: ExecutionInput = NumericExecutionInput { rows: rows.value };
   let decode_ns = decoding.elapsed().to_nanoseconds();
 
   for (let i = 0; i < warmups; i += 1) {
-    let r = m.predict_proba(rows, batch.features);
+    let r = m.predict_proba(cells, batch.features);
     if (!r.ok) { throw baml.errors.InvalidArgument { message: r.error }; }
   }
 
   let result: float[][] = [];
   let predicting = baml.time.Instant.now();
   for (let i = 0; i < calls; i += 1) {
-    let r = m.predict_proba(rows, batch.features);
+    let r = m.predict_proba(cells, batch.features);
     if (!r.ok) { throw baml.errors.InvalidArgument { message: r.error }; }
     result = r.probs;
   }

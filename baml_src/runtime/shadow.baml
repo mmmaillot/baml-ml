@@ -32,19 +32,7 @@ class ShadowOutput {
 
 
 function PrepareShadowModel(raw: string) -> ExecutableModel {
-    let version = ReadArtifactVersion(raw, $trace = trace.timing());
-    if (version == 2) {
-        let tree = PrepareTreeArtifact(raw, $trace = trace.empty_span());
-        return ExecutableTree(tree, PreparedTree(tree));
-    }
-    if (version == 3) {
-        return ExecutablePipeline(PreparePipelineArtifact(raw, $trace = trace.empty_span()));
-    }
-    let a = PrepareArtifact(raw, null, $trace = trace.empty_span());
-    if (a.estimator_kind == "linear") {
-        return ExecutableLinear(a, ArtifactRegression(a));
-    }
-    ExecutableLogistic(a, ArtifactClassification(a))
+    ExecutablePipeline(PreparePipelineArtifact(raw, $trace = trace.empty_span()))
 }
 
 

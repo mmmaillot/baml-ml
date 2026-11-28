@@ -48,8 +48,8 @@ Real `shadow` output on stdout (champion predictions + compact audit summary):
   "schema_version": 1,
   "operation": "predict-proba",
   "estimator_kind": "logistic_multinomial",
-  "champion_model_id": "b353ccaf343fff703e6c7084d3e87d89f41693224caea74a690dc662a7889e89",
-  "challenger_model_id": "b353ccaf343fff703e6c7084d3e87d89f41693224caea74a690dc662a7889e89",
+  "champion_model_id": "c2dddfc6973a46ed2923692c34abee58a618907b9f5d4b85b389fa600d7c037a",
+  "challenger_model_id": "c2dddfc6973a46ed2923692c34abee58a618907b9f5d4b85b389fa600d7c037a",
   "classes": [0, 1, 2],
   "predictions": [
     [0.8217064033386522, 0.17829002427778534, 3.5723835624939424e-6],
@@ -95,7 +95,7 @@ JOIN spans replay ON stage.parent_span_id = replay.span_id
 JOIN spans escalation ON replay.parent_span_id = escalation.span_id
 WHERE escalation.span_name = 'user.ShadowEscalatedRow'
   AND replay.span_name = 'user.RunSelectiveModel'
-  AND stage.span_name IN ('user.ObservedImpute', 'user.ObservedScale',
+  AND stage.span_name IN ('user.ObservedImputeStep', 'user.ObservedScaleStep',
       'user.ObservedLinear', 'user.ObservedDecisionScores', 'user.ObservedSoftmax',
       'user.ObservedLabels', 'user.ObservedTreeTraversal')
 ORDER BY row_index, stage, role
@@ -103,7 +103,7 @@ ORDER BY row_index, stage, role
 
 ## How native hyperobservability looks in BAML
 
-Fitted model state is redacted declaratively on inference spans (`@trace.redact`) and captured once in `ModelLoaded` / `TreeModelLoaded` (lazily in `Adaptive` and `shadow`). Policies switch cleanly via native `trace.Options` ([`baml_src/observability/policy.baml`](baml_src/observability/policy.baml)):
+Fitted model state is redacted declaratively on inference spans (`@trace.redact`) and captured once in `PipelineModelLoaded` (lazily in `Adaptive` and `shadow`). Policies switch cleanly via native `trace.Options` ([`baml_src/observability/policy.baml`](baml_src/observability/policy.baml)):
 
 ```baml
 class TracePrivate<T> {
@@ -116,9 +116,9 @@ function ObservationOptions(mode: ObservationMode) -> trace.Options {
   trace.timing()
 }
 
-function ObservedScale(x: float[][], state: TracePrivate<StandardScaler>) -> ScalerTransformResult throws InferenceFailure {
-  let r = ScalerTransformCore(x, state.value, true, validated_state = true);
-  if (!r.ok) { throw InferenceFailure { stage: "standardization", message: r.error }; }
+function ObservedLinear(x: float[][], state: TracePrivate<LinearRegressionModel>) -> NumArrayResult throws InferenceFailure {
+  let r = LinearRegressionPredictCore(x, state.value, true, validated_state = true);
+  if (!r.ok) { throw InferenceFailure { stage: "linear_prediction", message: r.error }; }
   r
 }
 ```
@@ -127,8 +127,7 @@ function ObservedScale(x: float[][], state: TracePrivate<StandardScaler>) -> Sca
 
 Validated against **scikit-learn 1.8.0**:
 
-- **Schemas v1/v2**: dense `float64` three-step `Pipeline`s (`SimpleImputer(strategy="mean")` → `StandardScaler` → estimator) with `LinearRegression` (v1), `LogisticRegression` (v1, binary sigmoid / multinomial softmax, sorted integer classes) and `DecisionTreeClassifier` (v2, exact IEEE-754 `binary32` ties-to-even threshold rounding, visited paths and leaves in `Full`).
-- **Schema v3** ([ADR](docs/architecture/flexible-pipelines-and-forests.md)): arbitrary-length sequential pipelines (`0..N` steps + 1 estimator) over heterogeneous `(float | string | null)` batches — extended `SimpleImputer` strategies, dense `OneHotEncoder`, `ColumnTransformer` with named branches, and `RandomForestClassifier` (bit-exact sklearn probability averaging) as terminal estimator. Per-step `baml_ml.step_index`/`baml_ml.step_kind` and branch spans, strict input validation, and v1/v2 contracts 100% unchanged.
+- **Canonical pipeline artifact** ([ADR](docs/architecture/flexible-pipelines-and-forests.md)): one data-only JSON contract for arbitrary-length sequential pipelines (`0..N` steps + 1 estimator) over heterogeneous `(float | string | null)` batches — `SimpleImputer` (`mean`/`median`/`most_frequent`/`constant`, numeric or string), dense `StandardScaler`, dense `OneHotEncoder`, `ColumnTransformer` with named branches, and terminal `LinearRegression`, `LogisticRegression` (binary sigmoid / multinomial softmax, sorted integer classes), `DecisionTreeClassifier` (exact IEEE-754 `binary32` ties-to-even threshold rounding, visited paths and leaves in `Full`) or `RandomForestClassifier` (bit-exact sklearn probability averaging). Per-step `baml_ml.step_index`/`baml_ml.step_kind` and branch spans, strict input validation.
 - **Observation modes**: `Semantic` (default metadata-only spans), `Timing` (aggregate profiler), `Full` (all stage payloads + one-time model snapshot), `Adaptive` (selective row-level `Full` replay with lazy snapshot and `max_escalated_rows` cap), and `BAML_TELEMETRY=off`.
 - **Standalone CLI**: `predict` and same-family `shadow` (champion/challenger comparison with challenger inference-failure isolation).
 

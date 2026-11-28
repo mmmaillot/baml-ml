@@ -40,7 +40,7 @@ class InferenceFailure {
 function IsNaN(x: float) -> bool { x.is_nan() }
 
 // Sorted unique integer classes: the single implementation shared by every
-// schema's state validation (tree, forest, legacy and pipeline contracts all
+// schema's state validation (tree, forest and pipeline contracts all
 // call it; kernels never depend on contracts).
 
 function SortedUniqueClasses(classes: int[]) -> bool {

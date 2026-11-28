@@ -6,8 +6,7 @@ Domain modules (no version suffixes; schema_version is wire data only):
 - preprocessors: preprocessing step exporters + registry (incl. ColumnTransformer)
 - type_inference: deterministic (width, column_kinds, feature_names_out) propagation
 - registry: explicit dispatch tables aggregating preprocessors + estimators
-- pipeline: canonical schema-3 pipeline export API
-- legacy: frozen schema 1 & 2 exporter
+- pipeline: canonical pipeline export API
 """
 from .common import _finite, _model_id, _check_features, _check_pipeline_names, _resolve_columns
 from .registry import (
@@ -18,13 +17,10 @@ from .registry import (
 )
 from .type_inference import infer_input_kinds, output_names
 from .pipeline import export_artifact, write_artifact_json
-from .legacy import export_pipeline, write_artifact
 
 __all__ = [
     "export_artifact",
     "write_artifact_json",
-    "export_pipeline",
-    "write_artifact",
     "export_preprocessor",
     "export_estimator",
     "infer_input_kinds",

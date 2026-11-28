@@ -1,4 +1,3 @@
-"""Small exporter contract check; not a full numerical campaign."""
 import hashlib
 import json
 from pathlib import Path
@@ -11,41 +10,54 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 from export_sklearn import (
-    export_pipeline,
-    export_pipeline_v3,
     export_artifact,
     write_artifact_json,
-    write_artifact_v3,
 )
 
 folder = Path(sys.argv[1])
 frozen = Path(__file__).parent / "fixtures"
 reference = json.loads((frozen / "reference.json").read_text())
+
+
+def assert_close_tree(actual, expected, path=""):
+    """Structural equality with numerical tolerance on float leaves."""
+    if isinstance(expected, float) or isinstance(actual, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), path
+        np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-7, err_msg=path)
+    elif isinstance(expected, list):
+        assert isinstance(actual, list) and len(actual) == len(expected), path
+        for i, (a, e) in enumerate(zip(actual, expected)):
+            assert_close_tree(a, e, f"{path}[{i}]")
+    elif isinstance(expected, dict):
+        assert isinstance(actual, dict) and set(actual) == set(expected), path
+        for key in expected:
+            assert_close_tree(actual[key], expected[key], f"{path}.{key}")
+    else:
+        assert actual == expected, path
+
+
 for name in ("iris", "diabetes", "binary"):
     actual = json.loads((folder / (name + ".json")).read_text())
     expected = json.loads((frozen / (name + ".json")).read_text())
     identity = actual.pop("model_id")
     assert identity == hashlib.sha256(json.dumps(actual, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
     expected.pop("model_id")
-    for key in ("imputer_means", "scaler_means", "scaler_scales", "weights", "intercepts"):
-        np.testing.assert_allclose(actual.pop(key), expected.pop(key), rtol=1e-5, atol=1e-7)
-    assert actual == expected
+    assert_close_tree(actual, expected)
     obs = json.loads((folder / (name + "_reference.json")).read_text())
     for key in ("imputed", "scaled", "prediction", "probs"):
         if reference[name][key] is not None:
             np.testing.assert_allclose(obs[key], reference[name][key], rtol=1e-5, atol=1e-7)
     clean = json.loads((folder / (name + "_clean.json")).read_text())
-    assert clean["estimator_kind"] == actual["estimator_kind"]
+    assert clean["estimator"]["kind"] == actual["estimator"]["kind"]
     assert clean["model_id"] != identity
 
 x = np.array([[1.0,2.0],[3.0,4.0],[5.0,7.0]])
 y = np.array([1.0,2.0,3.0])
-for model in (make_pipeline(SimpleImputer(strategy="median"),StandardScaler(),LinearRegression()),
-              make_pipeline(SimpleImputer(),StandardScaler(with_std=False),LinearRegression()),
-              make_pipeline(SimpleImputer(),StandardScaler(),LinearRegression())):
-    model.fit(x,y)
+# Unsupported variants are rejected by the canonical exporter, never approximated.
+for model, feats in ((make_pipeline(SimpleImputer(),StandardScaler(with_std=False),LinearRegression()).fit(x,y), ["a","b"]),
+                     (make_pipeline(SimpleImputer(),StandardScaler(),LinearRegression()).fit(x,y), ["a","a"])):
     try:
-        export_pipeline(model, ["a","a"] if model[0].strategy=="mean" and model[1].with_std else ["a","b"])
+        export_artifact(model, feats)
     except ValueError:
         pass
     else:
@@ -61,7 +73,7 @@ v3_cases = [
     (make_pipeline(SimpleImputer(strategy="median"), LinearRegression()).fit(np.nan_to_num(x), y), ["a", "b"], 1),
 ]
 for model, feats, n_steps in v3_cases:
-    a = export_pipeline_v3(model, feats)
+    a = export_artifact(model, feats)
     assert a["schema_version"] == 3 and len(a["steps"]) == n_steps
     width = len(feats)
     for i, step in enumerate(a["steps"]):
@@ -80,7 +92,7 @@ for bad in (make_pipeline(MinMaxScaler(), LinearRegression()),
             make_pipeline(SimpleImputer(), StandardScaler(), SVC())):
     bad.fit(x, yc)
     try:
-        export_pipeline_v3(bad, ["a", "b"])
+        export_artifact(bad, ["a", "b"])
     except ValueError:
         pass
     else:
@@ -94,17 +106,17 @@ for strategy, fill in (("median", None), ("most_frequent", None), ("constant", -
     model = make_pipeline(SimpleImputer(strategy=strategy, **({"fill_value": fill} if fill is not None else {})),
                           StandardScaler(), LogisticRegression(max_iter=300))
     model.fit(np.nan_to_num(x), yc)
-    a = export_pipeline_v3(model, ["a", "b"])
+    a = export_artifact(model, ["a", "b"])
     assert a["steps"][0]["imputer"]["strategy"] == strategy and a["steps"][0]["imputer"]["value_kind"] == "numeric"
 strimp = make_pipeline(SimpleImputer(strategy="most_frequent"), OneHotEncoder(sparse_output=False),
                        LogisticRegression(max_iter=300)).fit(xcat, ycat)
-a = export_pipeline_v3(strimp, ["c", "s"])
+a = export_artifact(strimp, ["c", "s"])
 assert a["input_kinds"] == ["categorical", "categorical"]
 assert a["steps"][0]["imputer"]["value_kind"] == "string"
 assert a["steps"][1]["kind"] == "one_hot_encoder" and a["steps"][1]["n_features_out"] == 6
 assert a["estimator"]["n_features_in"] == 6
 for drop in (None, "first", "if_binary"):
-    a = export_pipeline_v3(make_pipeline(OneHotEncoder(drop=drop, sparse_output=False),
+    a = export_artifact(make_pipeline(OneHotEncoder(drop=drop, sparse_output=False),
                                           LogisticRegression(max_iter=300)).fit(xcat, ycat), ["c", "s"])
     expected = 4 if drop == "first" else 6  # first drops one category per column; no binary column here
     assert a["steps"][0]["n_features_out"] == expected
@@ -115,14 +127,14 @@ for kwargs in (dict(sparse_output=True),  # sparse-only configuration
                dict(sparse_output=False, handle_unknown="infrequent_if_exist")):
     try:
         model = make_pipeline(OneHotEncoder(**kwargs), LogisticRegression(max_iter=300)).fit(xcat, ycat)
-        export_pipeline_v3(model, ["c", "s"])
+        export_artifact(model, ["c", "s"])
     except (ValueError, TypeError):
         pass
     else:
         raise AssertionError("unsupported one-hot encoder exported")
 # One-hot on numeric input columns is rejected.
 try:
-    export_pipeline_v3(make_pipeline(OneHotEncoder(sparse_output=False),
+    export_artifact(make_pipeline(OneHotEncoder(sparse_output=False),
                                      LogisticRegression(max_iter=300)).fit(x, yc), ["a", "b"])
 except ValueError:
     pass
@@ -140,7 +152,7 @@ ct = ColumnTransformer(
      ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"), OneHotEncoder(sparse_output=False)), [2])],
     remainder="drop")
 ct_model = make_pipeline(ct, LogisticRegression(max_iter=1000)).fit(xh, yh)
-a = export_pipeline_v3(ct_model, ["age", "income", "c"])
+a = export_artifact(ct_model, ["age", "income", "c"])
 assert a["input_kinds"] == ["numeric", "numeric", "categorical"]
 step = a["steps"][0]
 assert step["kind"] == "column_transformer" and step["n_features_in"] == 3
@@ -154,14 +166,14 @@ ct_pt = make_pipeline(ColumnTransformer([("cat", make_pipeline(SimpleImputer(str
                                                                 OneHotEncoder(sparse_output=False)), [2])],
                                         remainder="passthrough"),
                       LogisticRegression(max_iter=1000)).fit(xh, yh)
-a = export_pipeline_v3(ct_pt, ["age", "income", "c"])
+a = export_artifact(ct_pt, ["age", "income", "c"])
 assert a["steps"][0]["column_transformer"]["remainder_columns"] == [0, 1]
 assert a["steps"][0]["n_features_out"] == 4 + 2
 
 def rejects_ct(**kwargs):
     try:
         model = make_pipeline(ColumnTransformer(**kwargs), LogisticRegression(max_iter=1000)).fit(xh, yh)
-        export_pipeline_v3(model, ["age", "income", "c"])
+        export_artifact(model, ["age", "income", "c"])
     except (ValueError, TypeError):
         pass
     else:
@@ -188,7 +200,7 @@ from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 yc3 = np.array([0, 1, 2])
 forest = make_pipeline(SimpleImputer(), StandardScaler(),
                        RandomForestClassifier(n_estimators=4, max_depth=2, random_state=42)).fit(x, yc3)
-a = export_pipeline_v3(forest, ["a", "b"])
+a = export_artifact(forest, ["a", "b"])
 assert a["estimator"]["kind"] == "random_forest_classifier"
 assert a["estimator"]["classes"] == [0, 1, 2] and len(a["estimator"]["trees"]) == 4
 for tree in a["estimator"]["trees"]:
@@ -200,7 +212,7 @@ ct_forest = make_pipeline(ColumnTransformer(
      ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"), OneHotEncoder(sparse_output=False)), [2])],
     remainder="drop"),
     RandomForestClassifier(n_estimators=3, max_depth=2, random_state=42)).fit(xh, yh)
-a = export_pipeline_v3(ct_forest, ["age", "income", "c"])
+a = export_artifact(ct_forest, ["age", "income", "c"])
 assert a["estimator"]["kind"] == "random_forest_classifier"
 assert a["estimator"]["n_features_in"] == a["steps"][0]["n_features_out"] == 6
 multi = make_pipeline(SimpleImputer(), StandardScaler(),
@@ -209,7 +221,7 @@ regressor = make_pipeline(SimpleImputer(), StandardScaler(),
                           RandomForestRegressor(n_estimators=2, random_state=42)).fit(x, y.astype(float))
 for model in (multi, regressor):
     try:
-        export_pipeline_v3(model, ["a", "b"])
+        export_artifact(model, ["a", "b"])
     except ValueError:
         pass
     else:
@@ -239,7 +251,7 @@ ct2 = ColumnTransformer(
 chained = Pipeline([("ct1", ct1), ("ct2", ct2), ("est", LogisticRegression(max_iter=1000))])
 chained.set_output(transform="pandas")
 chained.fit(df, yh)
-a = export_pipeline_v3(chained, ["age", "income", "city"])
+a = export_artifact(chained, ["age", "income", "city"])
 ct1_out = a["steps"][0]["column_transformer"]
 assert ct1_out["remainder"] == "passthrough" and ct1_out["remainder_columns"] == [0, 1]
 ct2_out = a["steps"][1]["column_transformer"]
@@ -254,7 +266,7 @@ ct_ept = make_pipeline(ColumnTransformer(
     [("keep", "passthrough", [0]),
      ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"), OneHotEncoder(sparse_output=False)), [2])],
     remainder="drop"), LogisticRegression(max_iter=1000)).fit(xh, yh)
-a = export_pipeline_v3(ct_ept, ["age", "income", "c"])
+a = export_artifact(ct_ept, ["age", "income", "c"])
 branches = a["steps"][0]["column_transformer"]["branches"]
 assert branches[0]["name"] == "keep" and branches[0]["mode"] == "passthrough" and branches[0]["columns"] == [0]
 fn_ct = make_pipeline(ColumnTransformer(
@@ -262,7 +274,7 @@ fn_ct = make_pipeline(ColumnTransformer(
      ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"), OneHotEncoder(sparse_output=False)), [2])],
     remainder="drop"), LogisticRegression(max_iter=1000)).fit(xh, yh)
 try:
-    export_pipeline_v3(fn_ct, ["age", "income", "c"])
+    export_artifact(fn_ct, ["age", "income", "c"])
 except ValueError:
     pass
 else:
@@ -272,12 +284,12 @@ else:
 # all-singleton encoder has zero total width and is rejected at export.
 xs2 = np.array([["a", "x"], ["b", "x"], ["a", "x"], ["b", "x"], ["a", "x"], ["b", "x"]], dtype=object)
 ys2 = np.array([0, 1, 0, 1, 0, 1])
-a = export_pipeline_v3(make_pipeline(OneHotEncoder(drop="first", sparse_output=False),
+a = export_artifact(make_pipeline(OneHotEncoder(drop="first", sparse_output=False),
                                       LogisticRegression(max_iter=300)).fit(xs2, ys2), ["c0", "c1"])
 assert a["steps"][0]["n_features_out"] == a["estimator"]["n_features_in"] == 1
 xs_all = np.array([["x", "y"], ["x", "y"], ["x", "y"], ["x", "y"], ["x", "y"], ["x", "y"]], dtype=object)
 try:
-    export_pipeline_v3(make_pipeline(OneHotEncoder(drop="first", sparse_output=False),
+    export_artifact(make_pipeline(OneHotEncoder(drop="first", sparse_output=False),
                                      LogisticRegression(max_iter=300)).fit(xs_all, ys2), ["c0", "c1"])
 except ValueError:
     pass
@@ -295,8 +307,8 @@ ct_pipe = make_pipeline(ColumnTransformer(
     [("num", make_pipeline(StandardScaler()), [0, 1]),
      ("cat", make_pipeline(OneHotEncoder(sparse_output=False)), [2])], remainder="drop"),
     LogisticRegression(max_iter=1000)).fit(xh, yh)
-a_bare = export_pipeline_v3(ct_bare, ["age", "income", "c"])
-a_pipe = export_pipeline_v3(ct_pipe, ["age", "income", "c"])
+a_bare = export_artifact(ct_bare, ["age", "income", "c"])
+a_pipe = export_artifact(ct_pipe, ["age", "income", "c"])
 ab, ap = dict(a_bare), dict(a_pipe)
 ab.pop("model_id")
 ap.pop("model_id")
@@ -332,27 +344,22 @@ xmix = np.array([[25.0, "paris"], [40.0, "lyon"], [52.0, "berlin"],
 ct_chain = make_pipeline(
     ColumnTransformer([("cat", OneHotEncoder(sparse_output=False), [1])], remainder="passthrough"),
     StandardScaler(), LogisticRegression(max_iter=1000)).fit(xmix, yh)
-a = export_pipeline_v3(ct_chain, ["age", "c"])
+a = export_artifact(ct_chain, ["age", "c"])
 assert a["input_kinds"] == ["numeric", "categorical"]
 assert a["steps"][0]["column_transformer"]["branches"][0]["mode"] == "pipeline"
 assert a["steps"][0]["n_features_out"] == 4 + 1
 assert a["steps"][1]["kind"] == "standard_scaler"
 assert a["estimator"]["n_features_in"] == 5
 
-# #85: canonical versionless API is identical to the legacy v3 aliases.
+# The canonical versionless API is the only export API.
 a_canon = export_artifact(ct_model, ["age", "income", "c"])
-assert a_canon == export_pipeline_v3(ct_model, ["age", "income", "c"])
 assert export_artifact(ct_model, ["age", "income", "c"],
                        input_kinds=["numeric", "numeric", "categorical"]) == a_canon
 import os
 import tempfile
 with tempfile.TemporaryDirectory() as td:
     p1 = os.path.join(td, "a.json")
-    p2 = os.path.join(td, "b.json")
     write_artifact_json(ct_model, ["age", "income", "c"], p1)
-    write_artifact_v3(ct_model, ["age", "income", "c"], p2)
-    with open(p1, "rb") as f1, open(p2, "rb") as f2:
-        assert f1.read() == f2.read()
     with open(p1) as f1:
         assert json.load(f1) == a_canon
     previous_artifact = Path(p1).read_bytes()
@@ -368,8 +375,8 @@ with tempfile.TemporaryDirectory() as td:
 subprocess.run(
     [
         sys.executable, "-E", "-c",
-        "from artifacts.export_sklearn import export_artifact, export_pipeline_v3, export_pipeline; "
-        "assert export_artifact is export_pipeline_v3 and callable(export_pipeline)",
+        "from artifacts.export_sklearn import export_artifact, write_artifact_json; "
+        "assert callable(export_artifact) and callable(write_artifact_json)",
     ],
     cwd=Path(__file__).resolve().parents[1],
     check=True,

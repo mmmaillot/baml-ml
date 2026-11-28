@@ -1,4 +1,4 @@
-// Standard scaling: legacy float[][] core and v3 Cell[][] step core.
+// Standard scaling: float[][] core and Cell[][] step core.
 // Inference-only implementation; training code is preserved at pre-inference-cleanup.
 
 
@@ -111,10 +111,13 @@ function ScalerStepCore(b: TabularBatch, sc: ScalerStep) -> BatchResult {
       }
     }
   }
-  let r = ScalerTransformCore(x, StandardScaler { means: sc.means, scales: sc.scales, n_features: n }, false, validated_state = true);
+  // Skip the finiteness re-scan when the dense input is already finite (for
+  // example after numeric imputation), matching the legacy direct path.
+  let finite_in = b.kind == StorageKind.DenseFloat && b.finite;
+  let r = ScalerTransformCore(x, StandardScaler { means: sc.means, scales: sc.scales, n_features: n }, finite_in, validated_state = true);
   if (err == "") { err = r.error; }
   if (err == "") {
-    BatchResult { ok: true, batch: DenseBatch(r.x), error: "" }
+    BatchResult { ok: true, batch: DenseFiniteBatch(r.x), error: "" }
   } else {
     BatchResult { ok: false, batch: MixedBatch([]), error: err }
   }
