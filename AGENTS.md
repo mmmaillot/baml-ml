@@ -30,6 +30,7 @@ This repository uses **trunk-based development** on `main` with mandatory pull r
 
 ## Engineering invariants
 
+- **Layered architecture**: `baml_src/` is five unidirectional layers (`kernels` → `contracts` → `observability` → `runtime` → `surface`) plus `tests/`; see [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) for the layer diagram, the non-negotiable invariants and the extension playbooks (< 30 min read).
 - **Pinned toolchain**: BAML `0.26.0` (verify archive SHA-256) and `scikit-learn 1.8.0` for independent oracle fixtures.
 - **Inference-first, data-only**: training stays external; never execute pickle or arbitrary model code in the runtime.
 - **Strict rejection over silent approximation**: reject unsupported estimator variants, invalid dimensions, non-finite parameters, unknown policy fields, or schema/feature/class mismatches explicitly.
