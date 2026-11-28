@@ -196,7 +196,7 @@ def _export_column_transformer(step, width, col_kinds, features):
         cols_r = _resolve_columns(cfg_cols, width, features)
         if _resolve_columns(fitted_cols, width, features) != cols_r:
             raise ValueError("fitted and configured branch columns differ")
-        if any(c in used for c in cols_r):
+        if len(set(cols_r)) != len(cols_r) or used.intersection(cols_r):
             raise ValueError("overlapping branch columns")
         used.update(cols_r)
         if cfg_trans == "drop":
