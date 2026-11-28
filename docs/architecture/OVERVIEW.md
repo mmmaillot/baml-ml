@@ -61,16 +61,17 @@ runs inside the BAML runtime.
 - **Size and layering limits**: non-test `.baml` files are ≤ 300 lines and sit
   in exactly one declared layer; `tests/` exists only at the top level.
 - **Two-track tabular batches**: `kernels/tabular.baml` carries data as
-  `TabularBatch` (`MixedCells` | `DenseFloat`); the one-hot encoder is the
-  transition boundary to dense, and numeric-only paths stay zero-copy.
+  `TabularBatch` (`MixedCells` or `DenseFloat`). Categorical slices stay mixed
+  through imputation. Numeric steps and encoders produce dense batches, and
+  terminal estimators use a dense batch directly.
 
 ## 3. Extension playbooks
 
 ### How to add a Preprocessor
 
 1. **Exporter** (`artifacts/baml_ml_export/`): add the sklearn exporter to
-   `preprocessors.py` + one entry in `PREPROCESSOR_EXPORTERS` (via
-   `registry.py`), add its input-kind requirement in `type_inference.py`
+   `preprocessors.py` and register it in `PREPROCESSOR_EXPORTERS`. Add its
+   input-kind requirement in `type_inference.py`
    (`_step_requirements`, and `BARE_BRANCH_TYPES` if usable bare in a
    `ColumnTransformer` branch), and extend `artifacts/check_export.py`
    (positive case, rejection cases, oracle fixture if numerical).
@@ -79,32 +80,31 @@ runs inside the BAML runtime.
    validation) and a mutation set to `artifacts/conformance/`.
 3. **Kernel**: implement the pure transform in `kernels/` (trace-free), taking
    and returning `TabularBatch` when it sits inside a pipeline.
-4. **Observability**: add the `Observed*Step` span in
-   `observability/pipeline_spans.baml` with `@contract(btel-v1)` (new name —
-   never reuse an existing one) and wire `baml_ml.step_index`/`step_kind`.
-5. **Runtime**: call the kernel from the pipeline builder in
-   `runtime/executable_model.baml`.
-6. **Docs/tests**: update `docs/architecture/observation-contract.md`, the
+4. **Execution and observability**: dispatch the new kind in `RunOneStep`
+   in `observability/pipeline_spans.baml`. Call the kernel through an
+   `Observed*Step` span with `@contract(btel-v1)` and the existing step
+   metadata.
+5. **Docs/tests**: update `docs/architecture/observation-contract.md`, the
    ADR, `artifacts/README.md`, add `tests/` coverage and a harness assertion
    under `experiments/`.
 
 ### How to add an Estimator
 
-1. **Exporter**: add the sklearn exporter to `estimators.py` + one entry in
-   `ESTIMATOR_EXPORTERS`; extend `check_export.py` and the oracle fixture
-   generators (`artifacts/generate_v3_fixtures.py`).
-2. **Contract**: extend the estimator schema in `contracts/pipeline.baml` /
-   `pipeline_validation.baml` (or `legacy.baml` only if it must also appear in
-   schema 1/2 — prefer schema 3 only) plus conformance mutations.
-3. **Kernel**: new `kernels/<family>.baml`, trace-free, total-order float checks.
-4. **Observability**: new `Observed*` span(s) with `@contract(btel-v1)`.
-5. **Runtime**: an `ExecutableModel` builder in `runtime/executable_model.baml`
-   + direct spans in `runtime/direct_spans.baml` (`PredictLoaded*`).
-6. **Surface**: a `Load*` factory + handle methods in
-   `surface/loaded_models.baml`; `predict`/`shadow` pick it up via
-   `schema_version`/estimator-kind dispatch.
-7. **Docs/tests**: ADR update, `artifacts/README.md`, `tests/` suites, harness
-   evidence with sklearn parity.
+1. **Exporter**: add an adapter to `estimators.py` and register it in
+   `ESTIMATOR_EXPORTERS`. Reuse an existing kind when it represents the
+   fitted state and prediction semantics. Add coverage in `check_export.py`
+   and an oracle fixture in `artifacts/generate_v3_fixtures.py`.
+2. **New operations**: extend `contracts/pipeline.baml` and
+   `pipeline_validation.baml` with fitted-state validation. Add a trace-free
+   kernel and conformance mutations.
+3. **Execution and observability**: dispatch a new kind in
+   `RunPipelineEstimator` in `observability/pipeline_spans.baml`, and put
+   the kernel behind a dedicated `Observed*` span. The shared
+   `ExecutablePipeline` and loaded pipeline handle serve direct, Adaptive
+   and Shadow execution.
+4. **Docs/tests**: update the contract and demonstrate sklearn parity in
+   the native tests and relevant harnesses. The single-format migration is
+   tracked in [#91](https://github.com/mmmaillot/baml-ml/issues/91).
 
 ### How to add an Adaptive/Shadow trigger
 
