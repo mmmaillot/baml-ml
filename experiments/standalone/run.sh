@@ -108,7 +108,7 @@ for sample in iris diabetes binary; do
       > "$CASE/output.json" 2> "$CASE/run.stderr" || { cat "$CASE/run.stderr"; exit 1; }
     jq -e --arg op "$operation" --arg s "$sample" --slurpfile a "$CASE/model.json" --slurpfile ref "$FIX/reference.json" '
       def near($a;$b): if ($b|type)=="array" then (($a|type)=="array" and ($a|length)==($b|length) and ([range(0;($b|length)) as $i|near($a[$i];$b[$i])]|all)) else (($a|type)=="number" and (($a-$b)|fabs)<1e-9) end;
-      .schema_version==1 and .model_id==$a[0].model_id and .estimator_kind==$a[0].estimator.kind and .classes==$a[0].estimator.state.classes and .operation==$op and near(.predictions;(if $op=="predict-proba" then $ref[0][$s].probs else $ref[0][$s].prediction end))
+      .schema_version==1 and .model_id==$a[0].model_id and .estimator_kind==$a[0].estimator.kind and .classes==($a[0].estimator.state.classes // []) and .operation==$op and near(.predictions;(if $op=="predict-proba" then $ref[0][$s].probs else $ref[0][$s].prediction end))
     ' "$CASE/output.json"
     query spans "SELECT span_id AS span_id, parent_span_id AS parent_span_id, span_name AS span_name, status AS status, input_args AS input_args, output_value AS output_value, context_metadata['baml_ml.model_id'] AS model_id FROM spans ORDER BY start_time"
     query profiler "SELECT function_name AS function_name, invocation_count AS invocation_count FROM profiler"

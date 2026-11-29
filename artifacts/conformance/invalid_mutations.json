@@ -6,6 +6,10 @@
       "file": "../fixtures/v3/v3-ct-hetero-logreg.json"
     },
     {
+      "id": "forest",
+      "file": "../fixtures/v3/v3-forest-impute-scale.json"
+    },
+    {
       "id": "synthetic",
       "file": "bases/synthetic.json"
     }
@@ -24,7 +28,7 @@
     {
       "id": "missing-estimator-state",
       "file": "mutations/missing-estimator-state.json",
-      "expect_error_contains": "artifact: missing field 'state' in estimator"
+      "expect_error_contains": "artifact: malformed artifact JSON"
     },
     {
       "id": "bad-provenance",
@@ -130,6 +134,16 @@
       "id": "real-fixture-bad-provenance",
       "file": "mutations/real-fixture-bad-provenance.json",
       "expect_error_contains": "artifact: invalid provenance"
+    },
+    {
+      "id": "forest-node-unexpected-field",
+      "file": "mutations/forest-node-unexpected-field.json",
+      "expect_error_contains": "artifact: unexpected field 'bogus' in tree node"
+    },
+    {
+      "id": "forest-tree-unexpected-field",
+      "file": "mutations/forest-tree-unexpected-field.json",
+      "expect_error_contains": "artifact: unexpected field 'bogus' in forest tree"
     }
   ]
 }

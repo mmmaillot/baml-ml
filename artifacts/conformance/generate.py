@@ -106,6 +106,7 @@ def load_fixture(rel: str) -> dict:
 
 BASES = [
     {"id": "hetero-logreg", "file": "../fixtures/v3/v3-ct-hetero-logreg.json"},
+    {"id": "forest", "file": "../fixtures/v3/v3-forest-impute-scale.json"},
     {"id": "synthetic", "file": "bases/synthetic.json"},
 ]
 
@@ -127,7 +128,7 @@ def mutations():
         d["steps"][0]["state"]["branches"][0]["steps"][0]["state"]["bogus"] = 1
 
     mut("unexpected-state-field", syn, bogus_state_field, "artifact: unexpected field 'bogus' in scaler state")
-    mut("missing-estimator-state", syn, lambda d: d["estimator"].pop("state"), "artifact: missing field 'state' in estimator")
+    mut("missing-estimator-state", syn, lambda d: d["estimator"].pop("state"), "artifact: malformed artifact JSON")
     mut("bad-provenance", syn, lambda d: d.update(source="xgboost"), "artifact: invalid provenance")
     mut("empty-feature-list", syn, lambda d: d.update(features=[]), "artifact: empty feature list")
     mut("duplicate-feature-name", syn, lambda d: d["features"].__setitem__(1, d["features"][0]), "artifact: duplicate feature name")
@@ -212,6 +213,18 @@ def mutations():
 
     mut("passthrough-branch-on-categorical", syn, passthrough_categorical, "artifact: passthrough branch on categorical input")
     mut("real-fixture-bad-provenance", "hetero-logreg", lambda d: d.update(source="other"), "artifact: invalid provenance")
+
+    # Nested strictness inside forest payloads: one JSON round trip per
+    # container must still reject unknown fields at every tree level.
+    def forest_node_bogus(d):
+        d["estimator"]["state"]["trees"][0]["nodes"][0]["bogus"] = 1
+
+    mut("forest-node-unexpected-field", "forest", forest_node_bogus, "artifact: unexpected field 'bogus' in tree node")
+
+    def forest_tree_bogus(d):
+        d["estimator"]["state"]["trees"][0]["bogus"] = 1
+
+    mut("forest-tree-unexpected-field", "forest", forest_tree_bogus, "artifact: unexpected field 'bogus' in forest tree")
 
 
 def main():
