@@ -23,7 +23,11 @@ function PipelineNames() -> string[] {
    "v3-ohe-error", "v3-ohe-int-categories",
    "v3-ct-hetero-logreg", "v3-ct-hetero-tree", "v3-ct-passthrough-remainder", "v3-ct-then-scaler-logreg",
    "v3-ct-hetero-forest", "v3-forest-impute-scale", "v3-forest-impute-scale-b",
-   "v3-ct-two-scalers", "v3-ct-explicit-passthrough", "v3-ohe-drop-singleton", "v3-ct-chained"]
+   "v3-ct-two-scalers", "v3-ct-explicit-passthrough", "v3-ohe-drop-singleton", "v3-ct-chained",
+   "v3-minmax-scaler-logreg", "v3-minmax-clip-linreg", "v3-standard-nomean-logreg",
+   "v3-standard-nostd-linreg", "v3-robust-scaler-logreg", "v3-robust-nocenter-maxabs-logreg",
+   "v3-variance-selector-logreg", "v3-selectkbest-logreg",
+   "v3-ct-minmax-selector-logreg", "v3-ct-branch-selector-logreg"]
 }
 
 function Near(a: float, b: float) -> bool { Abs(a - b) < 1e-9 }

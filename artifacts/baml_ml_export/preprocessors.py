@@ -10,7 +10,15 @@ transformer (e.g. FunctionTransformer) remains strictly rejected.
 import numpy as np
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import StandardScaler, OneHotEncoder, FunctionTransformer
+from sklearn.preprocessing import (
+    MaxAbsScaler,
+    MinMaxScaler,
+    OneHotEncoder,
+    RobustScaler,
+    StandardScaler,
+    FunctionTransformer,
+)
+from sklearn.feature_selection import SelectKBest, VarianceThreshold
 from sklearn.compose import ColumnTransformer
 from sklearn.utils.validation import check_is_fitted
 
@@ -18,7 +26,8 @@ from .common import _finite, _resolve_columns
 
 # Transformer types allowed bare inside a ColumnTransformer branch; anything
 # else (including identity FunctionTransformer) is rejected as a branch step.
-BARE_BRANCH_TYPES = (SimpleImputer, StandardScaler, OneHotEncoder)
+BARE_BRANCH_TYPES = (SimpleImputer, StandardScaler, MinMaxScaler, RobustScaler,
+                     MaxAbsScaler, OneHotEncoder, VarianceThreshold, SelectKBest)
 
 
 def _export_simple_imputer(step, width, col_kinds):
@@ -64,22 +73,103 @@ def _export_simple_imputer(step, width, col_kinds):
     raise ValueError("unsupported imputer statistics dtype")
 
 
+def _require_numeric(col_kinds):
+    if any(k != "numeric" for k in col_kinds):
+        raise ValueError("scaler on categorical input")
+
+
 def _export_standard_scaler(step, width, col_kinds):
-    if not step.with_mean or not step.with_std:
-        raise ValueError("unsupported scaler")
     if step.n_features_in_ != width:
         raise ValueError("unsupported dimensionality change")
-    sm = _finite(step.mean_, (width,))
+    # Relaxed flags normalize to the identity: omitted mean -> 0.0, omitted
+    # scale -> 1.0; the flags stay explicit in the wire state so Adaptive
+    # extreme_zscore can stay scoped to with_mean && with_std.
+    sm = [0.0] * width if not step.with_mean else _finite(step.mean_, (width,))
+    ss = [1.0] * width if not step.with_std else _finite(step.scale_, (width,))
+    if step.with_std and min(ss) <= 0:
+        raise ValueError("nonpositive scale")
+    _require_numeric(col_kinds)
+    return (
+        dict(kind="standard_scaler", n_features_in=width, n_features_out=width,
+             state=dict(means=sm, scales=ss,
+                        with_mean=bool(step.with_mean), with_std=bool(step.with_std))),
+        width,
+        list(col_kinds),
+    )
+
+
+def _export_min_max_scaler(step, width, col_kinds):
+    if step.n_features_in_ != width:
+        raise ValueError("unsupported dimensionality change")
+    lo, hi = step.feature_range
+    lo, hi = float(lo), float(hi)
+    if not (np.isfinite(lo) and np.isfinite(hi) and lo < hi):
+        raise ValueError("invalid feature range")
+    ss = _finite(step.scale_, (width,))
+    off = _finite(step.min_, (width,))
+    if min(ss) <= 0:
+        raise ValueError("nonpositive scale")
+    _require_numeric(col_kinds)
+    return (
+        dict(kind="min_max_scaler", n_features_in=width, n_features_out=width,
+             state=dict(scales=ss, offsets=off, clip=bool(step.clip),
+                        clip_low=lo, clip_high=hi)),
+        width,
+        list(col_kinds),
+    )
+
+
+def _export_robust_scaler(step, width, col_kinds):
+    if step.n_features_in_ != width:
+        raise ValueError("unsupported dimensionality change")
+    q_min, q_max = step.quantile_range
+    if not (0.0 <= float(q_min) <= float(q_max) <= 100.0):
+        raise ValueError("invalid quantile range")
+    centers = [0.0] * width if not step.with_centering else _finite(step.center_, (width,))
+    ss = [1.0] * width if not step.with_scaling else _finite(step.scale_, (width,))
+    if step.with_scaling and min(ss) <= 0:
+        raise ValueError("nonpositive scale")
+    _require_numeric(col_kinds)
+    return (
+        dict(kind="robust_scaler", n_features_in=width, n_features_out=width,
+             state=dict(centers=centers, scales=ss,
+                        with_centering=bool(step.with_centering),
+                        with_scaling=bool(step.with_scaling))),
+        width,
+        list(col_kinds),
+    )
+
+
+def _export_max_abs_scaler(step, width, col_kinds):
+    if step.n_features_in_ != width:
+        raise ValueError("unsupported dimensionality change")
+    if getattr(step, "clip", False):
+        raise ValueError("unsupported max-abs clipping")
     ss = _finite(step.scale_, (width,))
     if min(ss) <= 0:
         raise ValueError("nonpositive scale")
-    if any(k != "numeric" for k in col_kinds):
-        raise ValueError("scaler on categorical input")
+    _require_numeric(col_kinds)
     return (
-        dict(kind="standard_scaler", n_features_in=width, n_features_out=width,
-             state=dict(means=sm, scales=ss)),
+        dict(kind="max_abs_scaler", n_features_in=width, n_features_out=width,
+             state=dict(scales=ss)),
         width,
         list(col_kinds),
+    )
+
+
+def _export_column_selector(step, width, col_kinds):
+    if step.n_features_in_ != width:
+        raise ValueError("unsupported dimensionality change")
+    idx = [int(i) for i in np.asarray(step.get_support(indices=True))]
+    if (not idx or idx[0] < 0 or idx[-1] >= width
+            or any(idx[i] >= idx[i + 1] for i in range(len(idx) - 1))):
+        raise ValueError("invalid selector indices")
+    n_out = len(idx)
+    return (
+        dict(kind="column_selector", n_features_in=width, n_features_out=n_out,
+             state=dict(indices=idx)),
+        n_out,
+        [col_kinds[i] for i in idx],
     )
 
 
@@ -247,7 +337,12 @@ def _export_column_transformer(step, width, col_kinds, features):
 PREPROCESSOR_EXPORTERS = {
     SimpleImputer: _export_simple_imputer,
     StandardScaler: _export_standard_scaler,
+    MinMaxScaler: _export_min_max_scaler,
+    RobustScaler: _export_robust_scaler,
+    MaxAbsScaler: _export_max_abs_scaler,
     OneHotEncoder: _export_one_hot_encoder,
+    VarianceThreshold: _export_column_selector,
+    SelectKBest: _export_column_selector,
     ColumnTransformer: _export_column_transformer,
 }
 

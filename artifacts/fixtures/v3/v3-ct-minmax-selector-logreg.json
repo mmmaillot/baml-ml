@@ -1,0 +1,137 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "age",
+    "income",
+    "city"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "categorical"
+  ],
+  "steps": [
+    {
+      "kind": "column_transformer",
+      "n_features_in": 3,
+      "n_features_out": 6,
+      "state": {
+        "branches": [
+          {
+            "name": "mm",
+            "columns": [
+              0,
+              1
+            ],
+            "mode": "pipeline",
+            "steps": [
+              {
+                "kind": "min_max_scaler",
+                "n_features_in": 2,
+                "n_features_out": 2,
+                "state": {
+                  "scales": [
+                    0.02524653292752638,
+                    1.824617347455142e-05
+                  ],
+                  "offsets": [
+                    -0.5102478859540571,
+                    -0.5514733419332312
+                  ],
+                  "clip": false,
+                  "clip_low": 0.0,
+                  "clip_high": 1.0
+                }
+              }
+            ]
+          },
+          {
+            "name": "cat",
+            "columns": [
+              2
+            ],
+            "mode": "pipeline",
+            "steps": [
+              {
+                "kind": "simple_imputer",
+                "n_features_in": 1,
+                "n_features_out": 1,
+                "state": {
+                  "strategy": "most_frequent",
+                  "value_kind": "string",
+                  "statistics": [],
+                  "fill_strings": [
+                    "berlin"
+                  ]
+                }
+              },
+              {
+                "kind": "one_hot_encoder",
+                "n_features_in": 1,
+                "n_features_out": 4,
+                "state": {
+                  "columns": [
+                    {
+                      "kind": "string",
+                      "strings": [
+                        "berlin",
+                        "lyon",
+                        "madrid",
+                        "paris"
+                      ],
+                      "ints": []
+                    }
+                  ],
+                  "handle_unknown": "error",
+                  "drop": null
+                }
+              }
+            ]
+          }
+        ],
+        "remainder": "drop",
+        "remainder_columns": []
+      }
+    },
+    {
+      "kind": "column_selector",
+      "n_features_in": 6,
+      "n_features_out": 6,
+      "state": {
+        "indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "logistic_binary",
+    "n_features_in": 6,
+    "state": {
+      "weights": [
+        [
+          0.20664154502741566,
+          1.1239334187754657,
+          0.26512945784195324,
+          -0.9640998672675049,
+          0.23361927081559405,
+          0.46511914174196417
+        ]
+      ],
+      "intercepts": [
+        1.1312752690421424
+      ],
+      "classes": [
+        0,
+        1
+      ]
+    }
+  },
+  "model_id": "3ebb7516d2242e7b037e4451b6a979d785ce6166a456c8ba1a5bfa3e7f71daf9"
+}

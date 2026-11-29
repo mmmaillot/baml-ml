@@ -1,0 +1,77 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "sepal length (cm)",
+    "sepal width (cm)",
+    "petal length (cm)",
+    "petal width (cm)"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric"
+  ],
+  "steps": [
+    {
+      "kind": "simple_imputer",
+      "n_features_in": 4,
+      "n_features_out": 4,
+      "state": {
+        "strategy": "mean",
+        "value_kind": "numeric",
+        "statistics": [
+          5.457500000000002,
+          3.0825,
+          2.8649999999999998,
+          0.7875000000000002
+        ],
+        "fill_strings": []
+      }
+    },
+    {
+      "kind": "standard_scaler",
+      "n_features_in": 4,
+      "n_features_out": 4,
+      "state": {
+        "means": [
+          5.457500000000002,
+          3.0825,
+          2.8649999999999998,
+          0.7875000000000002
+        ],
+        "scales": [
+          0.6168012240584484,
+          0.48445201000718346,
+          1.4260171808221669,
+          0.5541604009670844
+        ],
+        "with_mean": true,
+        "with_std": true
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "logistic_binary",
+    "n_features_in": 4,
+    "state": {
+      "weights": [
+        [
+          0.8895108820385575,
+          -1.0349217989638864,
+          1.4400097633445468,
+          1.4410874162424079
+        ]
+      ],
+      "intercepts": [
+        0.1737287567171139
+      ],
+      "classes": [
+        0,
+        1
+      ]
+    }
+  },
+  "model_id": "6abfc5190013710ac5828932648bc6296efd9e4e51e2ea1f7715abd1a33cc8ba"
+}

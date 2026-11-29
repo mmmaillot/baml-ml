@@ -1,0 +1,105 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "sepal length (cm)",
+    "sepal width (cm)",
+    "petal length (cm)",
+    "petal width (cm)"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric"
+  ],
+  "steps": [
+    {
+      "kind": "simple_imputer",
+      "n_features_in": 4,
+      "n_features_out": 4,
+      "state": {
+        "strategy": "mean",
+        "value_kind": "numeric",
+        "statistics": [
+          5.8516778523489945,
+          3.057333333333334,
+          3.7738255033557073,
+          1.199333333333334
+        ],
+        "fill_strings": []
+      }
+    },
+    {
+      "kind": "robust_scaler",
+      "n_features_in": 4,
+      "n_features_out": 4,
+      "state": {
+        "centers": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scales": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "with_centering": false,
+        "with_scaling": false
+      }
+    },
+    {
+      "kind": "max_abs_scaler",
+      "n_features_in": 4,
+      "n_features_out": 4,
+      "state": {
+        "scales": [
+          7.9,
+          4.4,
+          6.9,
+          2.5
+        ]
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "logistic_multinomial",
+    "n_features_in": 4,
+    "state": {
+      "weights": [
+        [
+          -0.8040732910644602,
+          1.226162494524972,
+          -2.9977327360777433,
+          -3.3574733296233306
+        ],
+        [
+          0.016517038141222573,
+          -1.2926272023989855,
+          0.5363368683635991,
+          -0.2115239829742527
+        ],
+        [
+          0.7875562529232509,
+          0.06646470787402715,
+          2.461395867714148,
+          3.5689973125975936
+        ]
+      ],
+      "intercepts": [
+        2.693281115196057,
+        1.296913776651886,
+        -3.9901948918478576
+      ],
+      "classes": [
+        0,
+        1,
+        2
+      ]
+    }
+  },
+  "model_id": "b17d49d142ae4a574367642829fb4edd0c6b5c20f692678c9bc59e875ffa4991"
+}

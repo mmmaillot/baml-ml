@@ -1,0 +1,48 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "model_id": "conformance-synthetic",
+  "features": [
+    "a",
+    "b",
+    "c",
+    "d"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "categorical",
+    "numeric"
+  ],
+  "steps": [
+    {
+      "kind": "column_selector",
+      "n_features_in": 4,
+      "n_features_out": 3,
+      "state": {
+        "indices": [
+          0,
+          1
+        ]
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "linear",
+    "n_features_in": 3,
+    "state": {
+      "weights": [
+        [
+          1.0,
+          0.0,
+          0.0,
+          1.0,
+          2.0
+        ]
+      ],
+      "intercepts": [
+        0.5
+      ]
+    }
+  }
+}

@@ -77,6 +77,8 @@ function ScalerTransformCore(x: float[][], scaler: StandardScaler, finite_input:
 class ScalerStep {
   means float[]
   scales float[]
+  with_mean bool
+  with_std bool
 }
 
 // One ordered fitted category list per input column. Integer categories are
@@ -111,10 +113,19 @@ function ScalerStepCore(b: TabularBatch, sc: ScalerStep) -> BatchResult {
       }
     }
   }
+  // Relaxed flags normalize to the identity (x - 0.0) / 1.0, which is exact in
+  // IEEE-754, so the shared core stays bit-identical to sklearn's conditional
+  // subtract/divide.
+  let means: float[] = [];
+  let scales: float[] = [];
+  for (let j = 0; j < n; j += 1) {
+    means.push(if (sc.with_mean) { sc.means[j] } else { 0.0 });
+    scales.push(if (sc.with_std) { sc.scales[j] } else { 1.0 });
+  }
   // Skip the finiteness re-scan when the dense input is already finite (for
   // example after numeric imputation), matching the legacy direct path.
   let finite_in = b.kind == StorageKind.DenseFloat && b.finite;
-  let r = ScalerTransformCore(x, StandardScaler { means: sc.means, scales: sc.scales, n_features: n }, finite_in, validated_state = true);
+  let r = ScalerTransformCore(x, StandardScaler { means: means, scales: scales, n_features: n }, finite_in, validated_state = true);
   if (err == "") { err = r.error; }
   if (err == "") {
     BatchResult { ok: true, batch: DenseFiniteBatch(r.x), error: "" }

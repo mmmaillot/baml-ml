@@ -105,7 +105,9 @@
                   ],
                   "scales": [
                     11.59991044584084
-                  ]
+                  ],
+                  "with_mean": true,
+                  "with_std": true
                 }
               }
             ]
@@ -140,5 +142,5 @@
       ]
     }
   },
-  "model_id": "cac3f3f09835309b1a6f55a286e018662cdc5e191a2f8330aa26c72471a7b3ff"
+  "model_id": "4ef3d96f78d8e90fcb7ad51a19b1df4397905bd386dc83027aad6e69047cc44b"
 }

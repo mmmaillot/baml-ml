@@ -55,7 +55,11 @@ model_id is the artifact identity supplied by its exporter, not authentication.
 | ObservedTreeTraversal | Preprocessed rows | Probabilities, labels, visited nodes and leaves |
 | PredictLoadedPipeline | Model ID, ordered feature names and input rows as `Cell[][]` in Full mode | Existing result object on success |
 | ObservedImputeStep | `TabularBatch` rows (`MixedCells` or `DenseFloat`), redacted imputer state | Imputed batch; metadata baml_ml.step_index / baml_ml.step_kind |
-| ObservedScaleStep | Imputed batch, redacted scaler state | Standardized DenseFloat batch; step metadata |
+| ObservedScaleStep | Imputed batch, redacted scaler state (`with_mean`/`with_std` flags) | Standardized DenseFloat batch; step metadata |
+| ObservedMinMaxScaleStep | Batch, redacted min-max state | Scaled (optionally clipped) DenseFloat batch; step metadata |
+| ObservedRobustScaleStep | Batch, redacted robust state | Scaled DenseFloat batch; step metadata |
+| ObservedMaxAbsScaleStep | Batch, redacted max-abs state | Scaled DenseFloat batch; step metadata |
+| ObservedColumnSelectStep | Batch, redacted selector indices | Selected sub-batch on the parent track; step metadata |
 | ObservedOneHotEncode | Batch, redacted categories state | DenseFloat indicator batch (MixedCells->DenseFloat transition); step metadata |
 | ObservedColumnTransformer | Batch, redacted transformer state | Concatenated DenseFloat batch; step metadata |
 | ObservedColumnTransformerBranch | Branch sub-batch, redacted branch state | Branch output batch; baml_ml.branch_name |

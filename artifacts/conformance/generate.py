@@ -54,7 +54,8 @@ def synthetic_base() -> dict:
                                     "kind": "standard_scaler",
                                     "n_features_in": 2,
                                     "n_features_out": 2,
-                                    "state": {"means": [0.0, 0.0], "scales": [1.0, 1.0]},
+                                    "state": {"means": [0.0, 0.0], "scales": [1.0, 1.0],
+                                              "with_mean": True, "with_std": True},
                                 }
                             ],
                         },
@@ -177,12 +178,78 @@ def mutations():
                 "kind": "standard_scaler",
                 "n_features_in": 4,
                 "n_features_out": 4,
-                "state": {"means": [0.0] * 4, "scales": [1.0] * 4},
+                "state": {"means": [0.0] * 4, "scales": [1.0] * 4,
+                          "with_mean": True, "with_std": True},
             }
         ]
         d["estimator"]["n_features_in"] = 4
 
     mut("scaler-on-categorical-input", syn, scaler_on_categorical, "artifact: scaler on categorical input")
+
+    # #99: affine scaler and column-selector negative conformance.
+    def affine_step(kind, state, n_in=4, n_out=4):
+        return {"kind": kind, "n_features_in": n_in, "n_features_out": n_out, "state": state}
+
+    def replace_with_step(d, step, est_n_in):
+        d["steps"] = [step]
+        d["estimator"]["n_features_in"] = est_n_in
+
+    minmax_ok = {"scales": [1.0] * 4, "offsets": [0.0] * 4, "clip": False,
+                 "clip_low": 0.0, "clip_high": 1.0}
+
+    def minmax_bad_scale(d):
+        st = dict(minmax_ok)
+        st["scales"] = [0.0] + [1.0] * 3
+        replace_with_step(d, affine_step("min_max_scaler", st), 4)
+
+    mut("minmax-nonpositive-scale", syn, minmax_bad_scale, "artifact: invalid scaler parameters")
+
+    def minmax_clip_inverted(d):
+        st = dict(minmax_ok)
+        st["clip"] = True
+        st["clip_low"] = 2.0
+        st["clip_high"] = 1.0
+        replace_with_step(d, affine_step("min_max_scaler", st), 4)
+
+    mut("minmax-clip-inverted", syn, minmax_clip_inverted, "artifact: invalid scaler clip range")
+
+    def robust_bad_scale(d):
+        replace_with_step(d, affine_step("robust_scaler", {
+            "centers": [0.0] * 4, "scales": [1.0, 0.0, 1.0, 1.0],
+            "with_centering": True, "with_scaling": True}), 4)
+
+    mut("robust-nonpositive-scale", syn, robust_bad_scale, "artifact: invalid scaler parameters")
+
+    def maxabs_bad_scale(d):
+        replace_with_step(d, affine_step("max_abs_scaler", {"scales": [1.0, -2.0, 1.0, 1.0]}), 4)
+
+    mut("maxabs-nonpositive-scale", syn, maxabs_bad_scale, "artifact: invalid scaler parameters")
+
+    def minmax_on_categorical(d):
+        replace_with_step(d, affine_step("min_max_scaler", minmax_ok), 4)
+
+    mut("affine-scaler-on-categorical-input", syn, minmax_on_categorical, "artifact: scaler on categorical input")
+
+    def selector_step(indices, n_out):
+        return affine_step("column_selector", {"indices": indices}, 4, n_out)
+
+    mut("selector-out-of-bounds", syn,
+        lambda d: replace_with_step(d, selector_step([0, 4], 2), 2),
+        "artifact: invalid selector indices")
+    mut("selector-unsorted", syn,
+        lambda d: replace_with_step(d, selector_step([2, 1], 2), 2),
+        "artifact: invalid selector indices")
+    mut("selector-empty", syn,
+        lambda d: replace_with_step(d, selector_step([], 0), 0),
+        "artifact: empty column selection")
+    mut("selector-output-mismatch", syn,
+        lambda d: replace_with_step(d, selector_step([0, 1], 3), 3),
+        "artifact: selector output dimension mismatch")
+
+    def selector_kind_state_mismatch(d):
+        replace_with_step(d, affine_step("column_selector", dict(minmax_ok)), 4)
+
+    mut("selector-kind-state-mismatch", syn, selector_kind_state_mismatch, "artifact: step kind/state mismatch")
 
     def remainder_wrong_order(d):
         d["steps"][0]["state"]["remainder_columns"] = [2]

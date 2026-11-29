@@ -1,0 +1,93 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "sepal length (cm)",
+    "sepal width (cm)",
+    "petal length (cm)",
+    "petal width (cm)"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric"
+  ],
+  "steps": [
+    {
+      "kind": "simple_imputer",
+      "n_features_in": 4,
+      "n_features_out": 4,
+      "state": {
+        "strategy": "mean",
+        "value_kind": "numeric",
+        "statistics": [
+          5.8516778523489945,
+          3.057333333333334,
+          3.7738255033557073,
+          1.199333333333334
+        ],
+        "fill_strings": []
+      }
+    },
+    {
+      "kind": "min_max_scaler",
+      "n_features_in": 4,
+      "n_features_out": 4,
+      "state": {
+        "scales": [
+          0.27777777777777773,
+          0.41666666666666663,
+          0.1694915254237288,
+          0.4166666666666667
+        ],
+        "offsets": [
+          -1.1944444444444442,
+          -0.8333333333333333,
+          -0.1694915254237288,
+          -0.04166666666666667
+        ],
+        "clip": false,
+        "clip_low": 0.0,
+        "clip_high": 1.0
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "logistic_multinomial",
+    "n_features_in": 4,
+    "state": {
+      "weights": [
+        [
+          -1.378931955457233,
+          1.5873838310620227,
+          -2.8039507175413463,
+          -2.853968961343737
+        ],
+        [
+          0.24202549111898136,
+          -1.4561504687482116,
+          0.3676573797635115,
+          -0.4254286099949399
+        ],
+        [
+          1.1369064643382525,
+          -0.13123336231381313,
+          2.4362933377778324,
+          3.2793975713386776
+        ]
+      ],
+      "intercepts": [
+        2.204450995786531,
+        1.235561956273583,
+        -3.4400129520600826
+      ],
+      "classes": [
+        0,
+        1,
+        2
+      ]
+    }
+  },
+  "model_id": "36660d089d6824ac4664748a1b1c8eb6e12489661b06e710312df59c0fbbd328"
+}

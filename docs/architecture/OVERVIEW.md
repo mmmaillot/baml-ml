@@ -22,8 +22,8 @@ context and evidence live in the sibling ADRs (`inference-first.md`,
     │            invariants.baml, pipeline.baml, pipeline_validation.baml (canonical pipeline contract)
     ▼
  kernels/        pure math and tabular transforms, no tracing
-                 primitives.baml, tabular.baml, imputer/scaler/one_hot/column_transformer,
-                 linear.baml, logistic.baml, tree.baml, forest.baml
+                 primitives.baml, tabular.baml, imputer/scaler/affine/selector/one_hot/
+                 column_transformer, linear.baml, logistic.baml, tree.baml, forest.baml
 
  tests/          all *_test.baml suites and CI probes (never packaged; staged out by stage_runtime.sh)
 ```

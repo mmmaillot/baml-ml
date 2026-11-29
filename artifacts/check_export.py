@@ -6,7 +6,7 @@ import sys
 import numpy as np
 from sklearn.pipeline import make_pipeline, Pipeline
 from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import StandardScaler, Normalizer
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 from export_sklearn import (
@@ -54,7 +54,7 @@ for name in ("iris", "diabetes", "binary"):
 x = np.array([[1.0,2.0],[3.0,4.0],[5.0,7.0]])
 y = np.array([1.0,2.0,3.0])
 # Unsupported variants are rejected by the canonical exporter, never approximated.
-for model, feats in ((make_pipeline(SimpleImputer(),StandardScaler(with_std=False),LinearRegression()).fit(x,y), ["a","b"]),
+for model, feats in ((make_pipeline(SimpleImputer(),Normalizer(),LinearRegression()).fit(x,y), ["a","b"]),
                      (make_pipeline(SimpleImputer(),StandardScaler(),LinearRegression()).fit(x,y), ["a","a"])):
     try:
         export_artifact(model, feats)
@@ -88,11 +88,11 @@ for model, feats, n_steps in v3_cases:
     assert a["model_id"] == hashlib.sha256(json.dumps({k: v for k, v in a.items() if k != "model_id"},
                                                        sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
-from sklearn.preprocessing import MinMaxScaler, KBinsDiscretizer, OneHotEncoder
+from sklearn.preprocessing import KBinsDiscretizer, OneHotEncoder
 from sklearn.svm import SVC
-for bad in (make_pipeline(MinMaxScaler(), LinearRegression()),
+for bad in (make_pipeline(Normalizer(), LinearRegression()),
             make_pipeline(SimpleImputer(), KBinsDiscretizer(), LinearRegression()),
-            make_pipeline(SimpleImputer(), StandardScaler(), MinMaxScaler(), LinearRegression()),
+            make_pipeline(SimpleImputer(), StandardScaler(), Normalizer(), LinearRegression()),
             make_pipeline(SimpleImputer(), StandardScaler(), SVC())):
     bad.fit(x, yc)
     try:
@@ -434,6 +434,162 @@ must_reject_lot1(make_pipeline(StandardScaler(), ExtraTreesRegressor(n_estimator
 must_reject_lot1(make_pipeline(StandardScaler(), ExtraTreesClassifier(n_estimators=2, random_state=0)),
                  feats3, xb, np.column_stack([yc3_98, yc3_98]))
 
+# #99: affine scalers (MinMax with optional clip, Robust with relaxed flags,
+# MaxAbs, StandardScaler with_mean/with_std=False) and column selectors
+# (VarianceThreshold, SelectKBest) as typed pipeline operators.
+from sklearn.preprocessing import MinMaxScaler, RobustScaler, MaxAbsScaler
+from sklearn.feature_selection import VarianceThreshold, SelectKBest, f_classif
+from export_sklearn import export_preprocessor
+
+
+def _eval_affine_step(kind, state, xt):
+    if kind == "standard_scaler":
+        y = xt.copy()
+        if state["with_mean"]:
+            y = y - np.asarray(state["means"])
+        if state["with_std"]:
+            y = y / np.asarray(state["scales"])
+        return y
+    if kind == "min_max_scaler":
+        y = xt * np.asarray(state["scales"]) + np.asarray(state["offsets"])
+        if state["clip"]:
+            y = np.clip(y, state["clip_low"], state["clip_high"])
+        return y
+    if kind == "robust_scaler":
+        y = xt.copy()
+        if state["with_centering"]:
+            y = y - np.asarray(state["centers"])
+        if state["with_scaling"]:
+            y = y / np.asarray(state["scales"])
+        return y
+    if kind == "max_abs_scaler":
+        return xt / np.asarray(state["scales"])
+    if kind == "column_selector":
+        return xt[:, np.asarray(state["indices"])]
+    raise AssertionError(kind)
+
+
+rng99 = np.random.default_rng(7)
+x99 = rng99.normal(size=(40, 4)) * np.array([2.0, 0.05, 10.0, 1.0]) + np.array([5.0, -1.0, 0.0, 100.0])
+y99bin = (x99[:, 0] > 5.0).astype(int)
+y99reg = x99 @ np.array([1.0, 2.0, -0.5, 0.25]) + 1.0
+kinds4 = ["numeric"] * 4
+feats4 = ["a", "b", "c", "d"]
+
+# Standalone step parity: exported state reproduces the sklearn 1.8.0
+# transform exactly for every scaler option and both selectors.
+scaler_cases = [
+    StandardScaler(), StandardScaler(with_mean=False), StandardScaler(with_std=False),
+    StandardScaler(with_mean=False, with_std=False),
+    MinMaxScaler(), MinMaxScaler(clip=True, feature_range=(-2.0, 3.0)),
+    RobustScaler(), RobustScaler(with_centering=False), RobustScaler(with_scaling=False),
+    RobustScaler(with_centering=False, with_scaling=False), RobustScaler(quantile_range=(50, 50)),
+    MaxAbsScaler(),
+]
+for sc in scaler_cases:
+    sc.fit(x99)
+    d, n_out, out_kinds = export_preprocessor(sc, 4, kinds4)
+    np.testing.assert_allclose(_eval_affine_step(d["kind"], d["state"], x99[:8]),
+                               sc.transform(x99[:8]), rtol=1e-12, atol=1e-12)
+    assert n_out == 4 and out_kinds == kinds4
+
+# sklearn uses unit scale for zero and near-zero training columns.
+maxabs_train = np.array([[0.0, -1e-18, -2.0], [0.0, 2e-18, 5.0]])
+maxabs_input = np.array([[3.0, 2.0, 10.0], [-4.0, -3.0, -10.0]])
+maxabs = MaxAbsScaler().fit(maxabs_train)
+d, _, _ = export_preprocessor(maxabs, 3, ["numeric"] * 3)
+np.testing.assert_array_equal(d["state"]["scales"], [1.0, 1.0, 5.0])
+np.testing.assert_array_equal(_eval_affine_step(d["kind"], d["state"], maxabs_input),
+                              maxabs.transform(maxabs_input))
+
+for sel in (VarianceThreshold(threshold=0.05), SelectKBest(f_classif, k=2)):
+    sel.fit(x99, y99bin) if isinstance(sel, SelectKBest) else sel.fit(x99)
+    d, n_out, out_kinds = export_preprocessor(sel, 4, kinds4)
+    assert d["kind"] == "column_selector"
+    assert d["state"]["indices"] == [int(i) for i in sel.get_support(indices=True)]
+    np.testing.assert_array_equal(_eval_affine_step(d["kind"], d["state"], x99[:8]),
+                                  sel.transform(x99[:8]))
+    assert n_out == len(d["state"]["indices"]) >= 1
+    assert out_kinds == [kinds4[i] for i in d["state"]["indices"]]
+
+# StandardScaler relaxed flags are explicit in the wire state.
+p = make_pipeline(StandardScaler(with_mean=False, with_std=False), LinearRegression()).fit(x99, y99reg)
+a = export_artifact(p, feats4)
+assert a["steps"][0]["state"]["with_mean"] is False and a["steps"][0]["state"]["with_std"] is False
+assert a["steps"][0]["state"]["means"] == [0.0] * 4 and a["steps"][0]["state"]["scales"] == [1.0] * 4
+
+# Full-pipeline parity (standalone and inside ColumnTransformer), reusing the
+# terminal-state evaluation against the sklearn oracle.
+p = make_pipeline(SimpleImputer(), MinMaxScaler(clip=True), VarianceThreshold(threshold=0.0),
+                  LogisticRegression(max_iter=300)).fit(x99, y99bin)
+a = assert_lot1_parity(p, feats4, x99[:8])
+assert [s["kind"] for s in a["steps"]] == ["simple_imputer", "min_max_scaler", "column_selector"]
+
+rng99b = np.random.default_rng(11)
+n99 = 24
+xh99 = np.empty((n99, 4), dtype=object)
+xh99[:, 0] = rng99b.normal(size=n99) * 3.0 + 10.0
+xh99[:, 1] = rng99b.normal(size=n99)
+xh99[:, 2] = rng99b.uniform(0.0, 100.0, n99)
+xh99[:, 3] = np.array(["a", "b", "c", "d"], dtype=object)[rng99b.integers(0, 4, n99)]
+xh99[3, 3] = np.nan
+yh99 = (xh99[:, 0].astype(float) > 10.0).astype(int)
+ct99 = make_pipeline(ColumnTransformer(
+    [("aff", make_pipeline(VarianceThreshold(threshold=0.0), RobustScaler(with_centering=False)), [0, 1]),
+     ("ma", MaxAbsScaler(), [2]),
+     ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"),
+                           OneHotEncoder(sparse_output=False)), [3])],
+    remainder="drop"),
+    SelectKBest(f_classif, k=3),
+    LogisticRegression(max_iter=1000)).fit(xh99, yh99)
+a = assert_lot1_parity(ct99, feats4, xh99[:5])
+ct_state = a["steps"][0]["state"]
+assert [b["name"] for b in ct_state["branches"]] == ["aff", "ma", "cat"]
+assert ct_state["branches"][0]["steps"][0]["kind"] == "column_selector"
+assert ct_state["branches"][0]["steps"][1]["kind"] == "robust_scaler"
+assert ct_state["branches"][0]["steps"][1]["state"]["with_centering"] is False
+assert ct_state["branches"][1]["steps"][0]["kind"] == "max_abs_scaler"  # bare branch normalized
+assert a["steps"][1]["kind"] == "column_selector"
+
+# Rejection cases: categorical input on numeric scalers, nonpositive scales,
+# empty/out-of-range selections, unsupported selector/scaler types.
+def must_reject_step(step, x, y=None, kinds=None):
+    if y is None:
+        step.fit(x)
+    else:
+        step.fit(x, y)
+    try:
+        export_preprocessor(step, x.shape[1], kinds or ["numeric"] * x.shape[1])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unsupported lot-99 step exported")
+
+for sc in (StandardScaler(), MinMaxScaler(), RobustScaler(), MaxAbsScaler()):
+    must_reject_step(sc, x99, kinds=["categorical"] * 4)
+must_reject_step(MaxAbsScaler(clip=True), x99)
+for sc in (MinMaxScaler(), MaxAbsScaler()):
+    sc.fit(x99)
+    sc.scale_[0] = 0.0
+    try:
+        export_preprocessor(sc, 4, kinds4)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"nonpositive {type(sc).__name__} scale exported")
+vt_empty = VarianceThreshold(threshold=0.0).fit(x99)
+vt_empty.threshold = 1e18  # support becomes empty without refitting
+try:
+    export_preprocessor(vt_empty, 4, kinds4)
+except ValueError:
+    pass
+else:
+    raise AssertionError("empty column selection exported")
+from sklearn.preprocessing import QuantileTransformer, PowerTransformer, Normalizer, PolynomialFeatures
+for bad in (QuantileTransformer(), PowerTransformer(), Normalizer(), PolynomialFeatures()):
+    must_reject_step(bad, x99, y99bin)
+rejects_ct(transformers=[("q", QuantileTransformer(), [0, 1])], remainder="drop")  # unsupported bare branch
+
 # Review regressions: output-name propagation across chained ColumnTransformers,
 # explicit passthrough branches, remainder complement and zero-width one-hot blocks.
 import pandas as pd
@@ -531,7 +687,7 @@ assert branches[0]["mode"] == "pipeline" and len(branches[0]["steps"]) == 1
 assert branches[0]["steps"][0]["kind"] == "standard_scaler"
 assert branches[1]["mode"] == "pipeline" and branches[1]["steps"][0]["kind"] == "one_hot_encoder"
 assert a_bare["input_kinds"] == ["numeric", "numeric", "categorical"]
-rejects_ct(transformers=[("n", MinMaxScaler(), [0, 1])], remainder="drop")  # unsupported bare transformer
+rejects_ct(transformers=[("n", Normalizer(), [0, 1])], remainder="drop")  # unsupported bare transformer
 
 ct_duplicate = make_pipeline(
     ColumnTransformer([("num", StandardScaler(), [0, 0])], remainder="drop"),

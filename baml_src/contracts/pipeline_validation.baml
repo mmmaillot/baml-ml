@@ -48,6 +48,14 @@ function BranchStepsError(steps: AtomicStep[], n_in: int, kinds: ColumnKind[]) -
     if (s.kind == "one_hot_encoder") {
       sub_kinds = NumericColumnKinds(expected);
     }
+    if (s.kind == "column_selector") {
+      let sel = s.state;
+      if (sel is ColumnSelectorStep) {
+        let picked: ColumnKind[] = [];
+        for (let c = 0; c < sel.indices.length(); c += 1) { picked.push(sub_kinds[sel.indices[c]]); }
+        sub_kinds = picked;
+      }
+    }
   }
   for (let j = 0; j < sub_kinds.length(); j += 1) {
     if (sub_kinds[j] != ColumnKind.Numeric) { return "artifact: branch pipeline output is not numeric"; }
@@ -171,6 +179,53 @@ function StepError(kind: string, n_in: int, n_out: int, state: StepState, kinds:
     if (n_out != n_in) { return "artifact: scaler must preserve feature count"; }
     return "";
   }
+  if (kind == "min_max_scaler") {
+    if (!(state is MinMaxScalerStep)) { return "artifact: step kind/state mismatch"; }
+    let sc = state;
+    if (sc.scales.length() != n_in || sc.offsets.length() != n_in) { return "artifact: invalid scaler dimensions"; }
+    if (!IsFinite(sc.clip_low) || !IsFinite(sc.clip_high) || sc.clip_low > sc.clip_high) { return "artifact: invalid scaler clip range"; }
+    for (let j = 0; j < n_in; j += 1) {
+      if (!IsFinite(sc.scales[j]) || sc.scales[j] <= 0.0 || !IsFinite(sc.offsets[j])) { return "artifact: invalid scaler parameters"; }
+      if (kinds[j] != ColumnKind.Numeric) { return "artifact: scaler on categorical input"; }
+    }
+    if (n_out != n_in) { return "artifact: scaler must preserve feature count"; }
+    return "";
+  }
+  if (kind == "robust_scaler") {
+    if (!(state is RobustScalerStep)) { return "artifact: step kind/state mismatch"; }
+    let sc = state;
+    if (sc.centers.length() != n_in || sc.scales.length() != n_in) { return "artifact: invalid scaler dimensions"; }
+    for (let j = 0; j < n_in; j += 1) {
+      if (!IsFinite(sc.centers[j]) || !IsFinite(sc.scales[j]) || sc.scales[j] <= 0.0) { return "artifact: invalid scaler parameters"; }
+      if (kinds[j] != ColumnKind.Numeric) { return "artifact: scaler on categorical input"; }
+    }
+    if (n_out != n_in) { return "artifact: scaler must preserve feature count"; }
+    return "";
+  }
+  if (kind == "max_abs_scaler") {
+    if (!(state is MaxAbsScalerStep)) { return "artifact: step kind/state mismatch"; }
+    let sc = state;
+    if (sc.scales.length() != n_in) { return "artifact: invalid scaler dimensions"; }
+    for (let j = 0; j < n_in; j += 1) {
+      if (!IsFinite(sc.scales[j]) || sc.scales[j] <= 0.0) { return "artifact: invalid scaler parameters"; }
+      if (kinds[j] != ColumnKind.Numeric) { return "artifact: scaler on categorical input"; }
+    }
+    if (n_out != n_in) { return "artifact: scaler must preserve feature count"; }
+    return "";
+  }
+  if (kind == "column_selector") {
+    if (!(state is ColumnSelectorStep)) { return "artifact: step kind/state mismatch"; }
+    let sel = state;
+    if (sel.indices.length() < 1) { return "artifact: empty column selection"; }
+    let prev = -1;
+    for (let c = 0; c < sel.indices.length(); c += 1) {
+      let i = sel.indices[c];
+      if (i <= prev || i < 0 || i >= n_in) { return "artifact: invalid selector indices"; }
+      prev = i;
+    }
+    if (n_out != sel.indices.length()) { return "artifact: selector output dimension mismatch"; }
+    return "";
+  }
   "artifact: unsupported pipeline step kind"
 }
 
@@ -198,7 +253,16 @@ function PipelineArtifactError(a: FittedPipelineArtifact) -> string {
     if (s.kind == "one_hot_encoder" || s.kind == "column_transformer") {
       kinds = NumericColumnKinds(expected);
     }
-    // simple_imputer and standard_scaler preserve the column kinds.
+    if (s.kind == "column_selector") {
+      let sel = s.state;
+      if (sel is ColumnSelectorStep) {
+        let picked: ColumnKind[] = [];
+        for (let c = 0; c < sel.indices.length(); c += 1) { picked.push(kinds[sel.indices[c]]); }
+        kinds = picked;
+      }
+    }
+    // Width-preserving steps (imputer, scalers) keep the column kinds; a
+    // column selector subsets them to the selected columns.
   }
   // The terminal estimator consumes a dense numeric matrix.
   for (let j = 0; j < kinds.length(); j += 1) {

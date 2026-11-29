@@ -12,7 +12,7 @@ function ScalerStepOf(mean: float, scale: float) -> PipelineStep {
         kind: "standard_scaler",
         n_features_in: 1,
         n_features_out: 1,
-        state: ScalerStep { means: [mean], scales: [scale] },
+        state: ScalerStep { means: [mean], scales: [scale], with_mean: true, with_std: true },
     }
 }
 

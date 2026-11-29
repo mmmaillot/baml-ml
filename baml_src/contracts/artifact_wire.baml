@@ -47,13 +47,17 @@ function KeysEqual(m: map<string, json>, allowed: string[]) -> bool {
 
 function StepStateKeys(kind: string) -> string[] {
   if (kind == "simple_imputer") { return ["strategy", "value_kind", "statistics", "fill_strings"]; }
-  if (kind == "standard_scaler") { return ["means", "scales"]; }
+  if (kind == "standard_scaler") { return ["means", "scales", "with_mean", "with_std"]; }
+  if (kind == "min_max_scaler") { return ["scales", "offsets", "clip", "clip_low", "clip_high"]; }
+  if (kind == "robust_scaler") { return ["centers", "scales", "with_centering", "with_scaling"]; }
+  if (kind == "max_abs_scaler") { return ["scales"]; }
+  if (kind == "column_selector") { return ["indices"]; }
   if (kind == "one_hot_encoder") { return ["columns", "handle_unknown", "drop"]; }
   ["branches", "remainder", "remainder_columns"]
 }
 
 function AnyOtherStepState(m: map<string, json>, kind: string) -> bool {
-  for (let other in ["simple_imputer", "standard_scaler", "one_hot_encoder", "column_transformer"]) {
+  for (let other in ["simple_imputer", "standard_scaler", "min_max_scaler", "robust_scaler", "max_abs_scaler", "column_selector", "one_hot_encoder", "column_transformer"]) {
     if (other != kind && KeysEqual(m, StepStateKeys(other))) { return true; }
   }
   false
@@ -96,7 +100,8 @@ function StepStateWireError(kind: string, m: map<string, json>?) -> string {
   if (!KeysEqual(m, StepStateKeys(kind))) {
     if (AnyOtherStepState(m, kind)) { return "artifact: step kind/state mismatch"; }
     let what = if (kind == "simple_imputer") { "imputer state" }
-      else if (kind == "standard_scaler") { "scaler state" }
+      else if (kind == "standard_scaler" || kind == "min_max_scaler" || kind == "robust_scaler" || kind == "max_abs_scaler") { "scaler state" }
+      else if (kind == "column_selector") { "column selector state" }
       else if (kind == "one_hot_encoder") { "one-hot state" }
       else { "column transformer state" };
     return ObjectFieldsError(m, StepStateKeys(kind), what);
@@ -140,7 +145,8 @@ function StepWireError(m: map<string, json>?, in_branch: bool) -> string {
   let kind = JsonStr(m["kind"]);
   if (kind == null) { return "artifact: step kind must be a string"; }
   if (in_branch && kind == "column_transformer") { return "artifact: nested column transformer"; }
-  if (kind != "simple_imputer" && kind != "standard_scaler" && kind != "one_hot_encoder" && kind != "column_transformer") {
+  if (kind != "simple_imputer" && kind != "standard_scaler" && kind != "min_max_scaler" && kind != "robust_scaler"
+      && kind != "max_abs_scaler" && kind != "column_selector" && kind != "one_hot_encoder" && kind != "column_transformer") {
     return "artifact: unsupported pipeline step kind";
   }
   StepStateWireError(kind, JsonMap(m["state"]))
