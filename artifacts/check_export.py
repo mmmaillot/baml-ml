@@ -231,6 +231,180 @@ for model in (multi, regressor):
     else:
         raise AssertionError("unsupported forest exported")
 
+# #98: exporter breadth. Ridge/Lasso/ElasticNet/SGDRegressor/HuberRegressor/
+# LinearSVR reuse the linear operator, binary SGDClassifier(loss="log_loss")
+# the binary logistic operator, ExtraTreesClassifier the forest operator.
+# Parity fixtures evaluate the exported state against the independent
+# scikit-learn 1.8.0 oracle, including inside ColumnTransformer pipelines.
+from sklearn.linear_model import (Ridge, Lasso, ElasticNet, SGDRegressor,
+                                  HuberRegressor, SGDClassifier)
+from sklearn.svm import LinearSVR
+from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor
+from scipy import sparse as sp
+
+
+def _preprocessed(pipeline, x):
+    if len(pipeline.steps) == 1:
+        return np.asarray(x, dtype=np.float64)
+    return pipeline[:-1].transform(x)
+
+
+def _eval_linear_state(state, xt):
+    return xt @ np.asarray(state["weights"][0]) + state["intercepts"][0]
+
+
+def _eval_binary_logistic_state(state, xt):
+    w = np.asarray(state["weights"])
+    b = np.asarray(state["intercepts"])
+    z = xt @ w[0] + b[0]
+    p = 1.0 / (1.0 + np.exp(-z))
+    probs = np.column_stack([1.0 - p, p])
+    labels = [state["classes"][i] for i in np.argmax(probs, axis=1)]
+    return labels, probs
+
+
+def _eval_tree_nodes(nodes, row):
+    i = 0
+    while nodes[i]["left"] != -1:
+        node = nodes[i]
+        i = node["left"] if row[node["feature"]] <= node["threshold"] else node["right"]
+    return np.asarray(nodes[i]["probabilities"])
+
+
+def _eval_forest_state(state, xt):
+    classes = state["classes"]
+    probs = np.zeros((len(xt), len(classes)))
+    xt32 = xt.astype(np.float32)
+    for tree in state["trees"]:
+        for r in range(len(xt32)):
+            probs[r] += _eval_tree_nodes(tree["nodes"], xt32[r])
+    probs /= len(state["trees"])
+    labels = [classes[i] for i in np.argmax(probs, axis=1)]
+    return labels, probs
+
+
+def assert_lot1_parity(pipeline, feats, x, kinds=None):
+    a = export_artifact(pipeline, feats, kinds)
+    est = a["estimator"]
+    xt = np.asarray(_preprocessed(pipeline, x), dtype=np.float64)
+    if est["kind"] == "linear":
+        np.testing.assert_allclose(_eval_linear_state(est["state"], xt),
+                                   pipeline.predict(x), rtol=1e-5, atol=1e-7)
+    elif est["kind"] == "logistic_binary":
+        labels, probs = _eval_binary_logistic_state(est["state"], xt)
+        np.testing.assert_allclose(probs, pipeline.predict_proba(x), rtol=1e-5, atol=1e-7)
+        assert labels == [int(v) for v in pipeline.predict(x)]
+    else:
+        assert est["kind"] == "random_forest_classifier", est["kind"]
+        labels, probs = _eval_forest_state(est["state"], xt)
+        np.testing.assert_allclose(probs, pipeline.predict_proba(x), rtol=1e-5, atol=1e-7)
+        assert labels == [int(v) for v in pipeline.predict(x)]
+    return a
+
+
+rng98 = np.random.default_rng(42)
+xb = rng98.normal(size=(48, 3))
+yb98 = xb @ np.array([1.5, -2.0, 0.5]) + 0.3 + rng98.normal(scale=0.05, size=48)
+ybin98 = (xb[:, 0] + xb[:, 1] > 0).astype(int)
+yc3_98 = np.digitize(xb[:, 0] + xb[:, 2], bins=[-0.6, 0.5])
+feats3 = ["f0", "f1", "f2"]
+xb_miss = xb[:6].copy()
+xb_miss[0, 0] = np.nan
+
+LINEAR_REGRESSORS = (Ridge, Lasso, ElasticNet, SGDRegressor, HuberRegressor, LinearSVR)
+for reg_cls in LINEAR_REGRESSORS:
+    reg = reg_cls(random_state=0) if reg_cls in (SGDRegressor, LinearSVR) else reg_cls()
+    p = make_pipeline(SimpleImputer(), StandardScaler(), reg).fit(xb, yb98)
+    a = assert_lot1_parity(p, feats3, xb_miss)
+    assert a["estimator"]["kind"] == "linear"
+    bare = Pipeline([("est", reg_cls(random_state=0) if reg_cls in (SGDRegressor, LinearSVR) else reg_cls())]).fit(xb, yb98)
+    a = assert_lot1_parity(bare, feats3, xb[:4])
+    assert a["estimator"]["kind"] == "linear" and len(a["steps"]) == 0
+
+p = make_pipeline(StandardScaler(), SGDClassifier(loss="log_loss", random_state=0)).fit(xb, ybin98)
+a = assert_lot1_parity(p, feats3, xb[:6])
+assert a["estimator"]["kind"] == "logistic_binary" and a["estimator"]["state"]["classes"] == [0, 1]
+
+p = make_pipeline(SimpleImputer(), StandardScaler(),
+                  ExtraTreesClassifier(n_estimators=5, max_depth=3, random_state=0)).fit(xb, yc3_98)
+a = assert_lot1_parity(p, feats3, xb_miss)
+assert a["estimator"]["kind"] == "random_forest_classifier"
+assert a["estimator"]["state"]["classes"] == [0, 1, 2] and len(a["estimator"]["state"]["trees"]) == 5
+
+
+def _ct_breadth(est):
+    return make_pipeline(ColumnTransformer(
+        [("num", make_pipeline(SimpleImputer(), StandardScaler()), [0, 1]),
+         ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"),
+                               OneHotEncoder(sparse_output=False)), [2])],
+        remainder="drop"), est)
+
+
+yreg98 = np.where(yh == 1, 120.0, 25.0) + np.arange(len(yh)) * 0.5
+a = assert_lot1_parity(_ct_breadth(Ridge()).fit(xh, yreg98), ["age", "income", "c"], xh)
+assert a["estimator"]["kind"] == "linear"
+a = assert_lot1_parity(_ct_breadth(SGDClassifier(loss="log_loss", random_state=0)).fit(xh, yh),
+                       ["age", "income", "c"], xh)
+assert a["estimator"]["kind"] == "logistic_binary"
+a = assert_lot1_parity(_ct_breadth(ExtraTreesClassifier(n_estimators=4, max_depth=3, random_state=0)).fit(xh, yh),
+                       ["age", "income", "c"], xh)
+assert a["estimator"]["kind"] == "random_forest_classifier"
+
+
+def must_reject_lot1(model, feats, x, y):
+    model.fit(x, y)
+    try:
+        export_artifact(model, feats)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unsupported lot-1 variant exported")
+
+
+# Multi-output linear regression, non-finite and sparse weights are rejected.
+for reg_cls in (Ridge, Lasso, ElasticNet):
+    must_reject_lot1(make_pipeline(StandardScaler(), reg_cls()), feats3, xb,
+                     np.column_stack([yb98, yb98]))
+for reg_cls in LINEAR_REGRESSORS:
+    reg = reg_cls(random_state=0) if reg_cls in (SGDRegressor, LinearSVR) else reg_cls()
+    p = make_pipeline(StandardScaler(), reg).fit(xb, yb98)
+    est = p.steps[-1][1]
+    est.coef_ = np.asarray(est.coef_, dtype=np.float64).copy()
+    est.coef_[0] = np.nan
+    try:
+        export_artifact(p, feats3)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("non-finite linear weights exported")
+p = make_pipeline(StandardScaler(), Ridge()).fit(xb, yb98)
+p.steps[-1][1].coef_ = sp.csr_matrix(p.steps[-1][1].coef_)
+try:
+    export_artifact(p, feats3)
+except ValueError:
+    pass
+else:
+    raise AssertionError("sparse linear weights exported")
+
+# SGDClassifier: only loss="log_loss" binary converged fits with integer
+# classes are exported; OvR multiclass probabilities are not softmax.
+for loss in ("hinge", "modified_huber", "squared_hinge", "perceptron"):
+    must_reject_lot1(make_pipeline(StandardScaler(), SGDClassifier(loss=loss, random_state=0)),
+                     feats3, xb, ybin98)
+must_reject_lot1(make_pipeline(StandardScaler(),
+                               SGDClassifier(loss="log_loss", max_iter=1, random_state=0)),
+                 feats3, xb, ybin98)
+must_reject_lot1(make_pipeline(StandardScaler(), SGDClassifier(loss="log_loss", random_state=0)),
+                 feats3, xb, yc3_98)
+must_reject_lot1(make_pipeline(StandardScaler(), SGDClassifier(loss="log_loss", random_state=0)),
+                 feats3, xb, np.array(["neg", "pos"])[ybin98])
+
+# ExtraTrees: regressor forests and multi-output forests are rejected.
+must_reject_lot1(make_pipeline(StandardScaler(), ExtraTreesRegressor(n_estimators=2, random_state=0)),
+                 feats3, xb, yb98)
+must_reject_lot1(make_pipeline(StandardScaler(), ExtraTreesClassifier(n_estimators=2, random_state=0)),
+                 feats3, xb, np.column_stack([yc3_98, yc3_98]))
+
 # Review regressions: output-name propagation across chained ColumnTransformers,
 # explicit passthrough branches, remainder complement and zero-width one-hot blocks.
 import pandas as pd
