@@ -35,16 +35,17 @@ type EstimatorState = LinearState | LogisticState | TreeState | ForestState
 
 // Atomic (non-recursive) step payloads allowed inside a column transformer
 // branch: a ColumnTransformerStep cannot appear there by type construction.
-// ScalerStep (standard_scaler flags) and the affine/selector states are defined
-// in kernels/ (scaler.baml, affine.baml, tabular.baml).
+// ScalerStep (standard_scaler flags), the affine/selector states and
+// OrdinalEncoderStep are defined in kernels/ (scaler.baml, affine.baml,
+// tabular.baml, ordinal.baml).
 
-type AtomicStepState = SimpleImputerStep | ScalerStep | MinMaxScalerStep | RobustScalerStep | MaxAbsScalerStep | OneHotEncoderStep | ColumnSelectorStep
+type AtomicStepState = SimpleImputerStep | ScalerStep | MinMaxScalerStep | RobustScalerStep | MaxAbsScalerStep | OneHotEncoderStep | OrdinalEncoderStep | ColumnSelectorStep
 
 type StepState = AtomicStepState | ColumnTransformerStep
 
 
 class AtomicStep {
-  kind string // "simple_imputer" | "standard_scaler" | "min_max_scaler" | "robust_scaler" | "max_abs_scaler" | "one_hot_encoder" | "column_selector"
+  kind string // "simple_imputer" | "standard_scaler" | "min_max_scaler" | "robust_scaler" | "max_abs_scaler" | "one_hot_encoder" | "ordinal_encoder" | "column_selector"
   n_features_in int
   n_features_out int
   state AtomicStepState
@@ -67,7 +68,7 @@ class ColumnTransformerStep {
 
 
 class PipelineStep {
-  kind string // "simple_imputer" | "standard_scaler" | "min_max_scaler" | "robust_scaler" | "max_abs_scaler" | "one_hot_encoder" | "column_selector" | "column_transformer"
+  kind string // "simple_imputer" | "standard_scaler" | "min_max_scaler" | "robust_scaler" | "max_abs_scaler" | "one_hot_encoder" | "ordinal_encoder" | "column_selector" | "column_transformer"
   n_features_in int
   n_features_out int
   state StepState

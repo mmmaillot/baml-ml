@@ -61,11 +61,12 @@ model_id is the artifact identity supplied by its exporter, not authentication.
 | ObservedMaxAbsScaleStep | Batch, redacted max-abs state | Scaled DenseFloat batch; step metadata |
 | ObservedColumnSelectStep | Batch, redacted selector indices | Selected sub-batch on the parent track; step metadata |
 | ObservedOneHotEncode | Batch, redacted categories state | DenseFloat indicator batch (MixedCells->DenseFloat transition); step metadata |
+| ObservedOrdinalEncode | Batch, redacted categories state | DenseFloat category-index batch (MixedCells->DenseFloat transition); step metadata |
 | ObservedColumnTransformer | Batch, redacted transformer state | Concatenated DenseFloat batch; step metadata |
 | ObservedColumnTransformerBranch | Branch sub-batch, redacted branch state | Branch output batch; baml_ml.branch_name |
 | ObservedForestTraversal | Preprocessed rows | Averaged probabilities, labels and per-row leaf IDs per tree |
 
-Pipeline step spans carry the two-track `TabularBatch` payload (`kind`, `cells`, `dense`): numeric-only pipelines stay `DenseFloat` (`float[][]`, NaN = missing) end to end, categorical slices stay `MixedCells` through imputation, including all-null replays. Numeric steps such as imputation and scaling produce `DenseFloat`, as do one-hot encoding and numeric-output column transformers. Fitted step/estimator state stays `@trace.redact`ed.
+Pipeline step spans carry the two-track `TabularBatch` payload (`kind`, `cells`, `dense`): numeric-only pipelines stay `DenseFloat` (`float[][]`, NaN = missing) end to end, categorical slices stay `MixedCells` through imputation, including all-null replays. Numeric steps such as imputation and scaling produce `DenseFloat`, as do one-hot encoding, ordinal encoding and numeric-output column transformers. Fitted step/estimator state stays `@trace.redact`ed.
 
 Prediction stages are children of the prediction span; intermediate helper
 functions are timing-only by default. Label-only inference in Timing, Semantic and Full skips softmax. Adaptive and shadow compute probabilities in memory for trigger evaluation and keep the label replay stages faithful to the requested operation. Binary decision scores are [0,z] (the second score is sklearn's
@@ -92,7 +93,7 @@ returns the existing ok:false result with the original error text. Thus the
 semantic span is a failure even though the public method returns normally.
 Stages include input_validation, imputation, standardization,
 linear_prediction, decision_scores, softmax, one_hot_encoding,
-column_transform, tree_traversal and forest_traversal. Later stages are not called
+ordinal_encoding, column_transform, tree_traversal and forest_traversal. Later stages are not called
 after a failed stage. Full captures error values; Semantic captures status
 without payload; Timing relies on native outcome counters.
 Malformed JSON, unsupported or invalid artifact state fail in PreparePipelineArtifact;

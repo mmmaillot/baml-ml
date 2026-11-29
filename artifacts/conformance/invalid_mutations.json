@@ -161,6 +161,56 @@
       "expect_error_contains": "artifact: step kind/state mismatch"
     },
     {
+      "id": "ordinal-bad-handle-unknown",
+      "file": "mutations/ordinal-bad-handle-unknown.json",
+      "expect_error_contains": "artifact: unsupported ordinal handle_unknown"
+    },
+    {
+      "id": "ordinal-unknown-value-in-error-mode",
+      "file": "mutations/ordinal-unknown-value-in-error-mode.json",
+      "expect_error_contains": "artifact: ordinal unknown_value requires use_encoded_value"
+    },
+    {
+      "id": "ordinal-use-encoded-null-unknown",
+      "file": "mutations/ordinal-use-encoded-null-unknown.json",
+      "expect_error_contains": "artifact: invalid ordinal unknown_value"
+    },
+    {
+      "id": "ordinal-duplicate-category",
+      "file": "mutations/ordinal-duplicate-category.json",
+      "expect_error_contains": "artifact: duplicate ordinal category"
+    },
+    {
+      "id": "ordinal-empty-categories",
+      "file": "mutations/ordinal-empty-categories.json",
+      "expect_error_contains": "artifact: empty ordinal categories"
+    },
+    {
+      "id": "ordinal-non-integral-category",
+      "file": "mutations/ordinal-non-integral-category.json",
+      "expect_error_contains": "artifact: invalid ordinal integer category"
+    },
+    {
+      "id": "ordinal-on-numeric-input",
+      "file": "mutations/ordinal-on-numeric-input.json",
+      "expect_error_contains": "artifact: ordinal encoder on numeric input"
+    },
+    {
+      "id": "ordinal-output-mismatch",
+      "file": "mutations/ordinal-output-mismatch.json",
+      "expect_error_contains": "artifact: ordinal encoder must preserve feature count"
+    },
+    {
+      "id": "ordinal-kind-state-mismatch",
+      "file": "mutations/ordinal-kind-state-mismatch.json",
+      "expect_error_contains": "artifact: step kind/state mismatch"
+    },
+    {
+      "id": "ordinal-missing-state-field",
+      "file": "mutations/ordinal-missing-state-field.json",
+      "expect_error_contains": "artifact: missing field 'encoded_missing_value' in ordinal state"
+    },
+    {
       "id": "remainder-not-ordered-complement",
       "file": "mutations/remainder-not-ordered-complement.json",
       "expect_error_contains": "artifact: remainder columns are not the ordered branch complement"

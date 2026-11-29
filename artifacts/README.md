@@ -24,6 +24,13 @@ from the same revision, so artifacts and binaries are regenerated together.
   all rejecting categorical input and nonpositive/non-finite scales — dense
   `OneHotEncoder` (string or signed-integer
   categories, `handle_unknown` `error`/`ignore`, `drop` `null`/`first`/`if_binary`),
+  dense `OrdinalEncoder` (per-column string or exact-float64-range integer
+  categories, `handle_unknown` `error`/`use_encoded_value` with a finite
+  integer `unknown_value`, `encoded_missing_value` default `NaN` or a finite
+  sentinel; `infrequent_categories`/`min_frequency`/`max_categories`,
+  non-`float64` dtypes, non-finite sentinels and empty/duplicate categories
+  are rejected; a `NaN` training category is covered by
+  `encoded_missing_value`),
   column-mask selectors `VarianceThreshold`/`SelectKBest` exported as a single
   `column_selector` operator (`state: { indices }`, strictly ascending,
   in-bounds, non-empty; works on both batch tracks and inside transformer
@@ -57,7 +64,7 @@ ordered `steps` list and one terminal `estimator`. Every step and the estimator
 is a typed operator: a `kind` tag, explicit `n_features_in`/`n_features_out`, and
 an operation-specific `state` payload (`SimpleImputerStep`/`ScalerStep`/
 `MinMaxScalerStep`/`RobustScalerStep`/`MaxAbsScalerStep`/`OneHotEncoderStep`/
-`ColumnSelectorStep`/`ColumnTransformerStep` for steps; `LinearState`/
+`OrdinalEncoderStep`/`ColumnSelectorStep`/`ColumnTransformerStep` for steps; `LinearState`/
 `LogisticState`/`TreeState`/`ForestState` for the estimator) instead of
 optional-field bags. Wire field sets are exact: unknown or missing fields,
 unknown kinds and `kind`/`state` mismatches are rejected at load. Column
@@ -104,7 +111,8 @@ the raw inputs, then validates their propagation across the full preprocessing
 chain. Each executed step emits a semantic span tagged with
 `baml_ml.step_index`/`baml_ml.step_kind` and redacted fitted state
 (`ObservedImputeStep`, `ObservedScaleStep`, `ObservedOneHotEncode`,
-`ObservedColumnTransformer` with `ObservedColumnTransformerBranch` children);
+`ObservedOrdinalEncode`, `ObservedColumnTransformer` with
+`ObservedColumnTransformerBranch` children);
 forests emit `ObservedForestTraversal`. `Adaptive` fires `missing_input` on
 null numeric or categorical cells and skips `extreme_zscore` without a scaler
 step. `BatchOutput` (`schema_version = 1`) and `ShadowOutput` are unchanged wire

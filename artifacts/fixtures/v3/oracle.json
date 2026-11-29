@@ -1426,5 +1426,261 @@
         0.6566638616876621
       ]
     ]
+  },
+  "v3-ordinal-logreg": {
+    "input": {
+      "features": [
+        "color",
+        "size"
+      ],
+      "rows": [
+        [
+          "red",
+          "S"
+        ],
+        [
+          "blue",
+          "L"
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      1,
+      0
+    ],
+    "predict_proba": [
+      [
+        0.428747524318309,
+        0.571252475681691
+      ],
+      [
+        0.5714462134155813,
+        0.42855378658441867
+      ]
+    ]
+  },
+  "v3-ordinal-use-encoded": {
+    "input": {
+      "features": [
+        "color",
+        "size"
+      ],
+      "rows": [
+        [
+          "purple",
+          "XL"
+        ],
+        [
+          "red",
+          "S"
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      0,
+      1
+    ],
+    "predict_proba": [
+      [
+        0.6399420632723363,
+        0.36005793672766373
+      ],
+      [
+        0.428747524318309,
+        0.571252475681691
+      ]
+    ]
+  },
+  "v3-ordinal-int-categories": {
+    "input": {
+      "features": [
+        "code_a",
+        "code_b"
+      ],
+      "rows": [
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          3
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      1,
+      0
+    ],
+    "predict_proba": [
+      [
+        0.41632337390138463,
+        0.5836766260986154
+      ],
+      [
+        0.5904718549091157,
+        0.40952814509088425
+      ]
+    ]
+  },
+  "v3-strimpute-ordinal-logreg": {
+    "input": {
+      "features": [
+        "color",
+        "size"
+      ],
+      "rows": [
+        [
+          null,
+          "M"
+        ],
+        [
+          "blue",
+          "L"
+        ],
+        [
+          "red",
+          null
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      0,
+      0,
+      1
+    ],
+    "predict_proba": [
+      [
+        0.6417320289587751,
+        0.3582679710412249
+      ],
+      [
+        0.6423002037247425,
+        0.3576997962752575
+      ],
+      [
+        0.304895250077137,
+        0.695104749922863
+      ]
+    ]
+  },
+  "v3-ordinal-missing-sentinel": {
+    "input": {
+      "features": [
+        "color",
+        "size"
+      ],
+      "rows": [
+        [
+          null,
+          "M"
+        ],
+        [
+          "green",
+          "L"
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      0,
+      1
+    ],
+    "predict_proba": [
+      [
+        0.7859049180381863,
+        0.21409508196181373
+      ],
+      [
+        0.4681092066635656,
+        0.5318907933364344
+      ]
+    ]
+  },
+  "v3-ct-ordinal-tree": {
+    "input": {
+      "features": [
+        "age",
+        "income",
+        "city"
+      ],
+      "rows": [
+        [
+          null,
+          55000.0,
+          "paris"
+        ],
+        [
+          30.0,
+          null,
+          null
+        ],
+        [
+          45.0,
+          60000.0,
+          "berlin"
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      1,
+      1,
+      1
+    ],
+    "predict_proba": [
+      [
+        0.0,
+        1.0
+      ],
+      [
+        0.0,
+        1.0
+      ],
+      [
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "v3-ct-ordinal-forest": {
+    "input": {
+      "features": [
+        "age",
+        "income",
+        "city"
+      ],
+      "rows": [
+        [
+          25.0,
+          55000.0,
+          "paris"
+        ],
+        [
+          30.0,
+          40000.0,
+          "berlin"
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      1,
+      0
+    ],
+    "predict_proba": [
+      [
+        0.0,
+        1.0
+      ],
+      [
+        0.5,
+        0.5
+      ]
+    ]
   }
 }

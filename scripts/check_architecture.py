@@ -60,6 +60,7 @@ CONTRACT_SPANS = [
     "ObservedMaxAbsScaleStep",
     "ObservedColumnSelectStep",
     "ObservedOneHotEncode",
+    "ObservedOrdinalEncode",
     "ObservedColumnTransformer",
     "ObservedColumnTransformerBranch",
     "ObservedLinear",

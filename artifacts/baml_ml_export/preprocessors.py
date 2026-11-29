@@ -14,6 +14,7 @@ from sklearn.preprocessing import (
     MaxAbsScaler,
     MinMaxScaler,
     OneHotEncoder,
+    OrdinalEncoder,
     RobustScaler,
     StandardScaler,
     FunctionTransformer,
@@ -27,7 +28,7 @@ from .common import _finite, _resolve_columns
 # Transformer types allowed bare inside a ColumnTransformer branch; anything
 # else (including identity FunctionTransformer) is rejected as a branch step.
 BARE_BRANCH_TYPES = (SimpleImputer, StandardScaler, MinMaxScaler, RobustScaler,
-                     MaxAbsScaler, OneHotEncoder, VarianceThreshold, SelectKBest)
+                     MaxAbsScaler, OneHotEncoder, OrdinalEncoder, VarianceThreshold, SelectKBest)
 
 
 def _export_simple_imputer(step, width, col_kinds):
@@ -226,6 +227,92 @@ def _export_one_hot_encoder(step, width, col_kinds):
     )
 
 
+def _ordinal_categories(cats):
+    """One fitted category list -> wire column payload (kind/strings/ints).
+
+    NaN categories are excluded from the wire lists: NaN has no JSON form and
+    missing cells are encoded through encoded_missing_value at runtime, which
+    is exactly sklearn's behavior when NaN was seen during fit. Anything else
+    non-string/non-integral, non-finite or out of the exact float64 integer
+    range is rejected.
+    """
+    cats = np.asarray(cats)
+    if cats.ndim != 1 or len(cats) == 0:
+        raise ValueError("invalid fitted categories")
+    if cats.dtype.kind in "OUS":
+        strings = []
+        for v in cats.tolist():
+            if isinstance(v, str):
+                strings.append(v)
+            elif isinstance(v, float) and np.isnan(v):
+                continue  # missing category: covered by encoded_missing_value
+            else:
+                raise ValueError("non-string category in string column")
+        if not strings:
+            raise ValueError("empty ordinal categories")
+        if len(set(strings)) != len(strings):
+            raise ValueError("duplicate ordinal category")
+        return dict(kind="string", strings=strings, ints=[])
+    if cats.dtype.kind in "iuf":
+        vals = cats.astype(np.float64)
+        finite = vals[np.isfinite(vals)]
+        if np.any(np.isnan(vals)):
+            pass  # missing category: covered by encoded_missing_value
+        if np.any(~np.isfinite(vals) & ~np.isnan(vals)):
+            raise ValueError("non-finite ordinal category")
+        if len(finite) == 0:
+            raise ValueError("empty ordinal categories")
+        if np.any(finite != np.floor(finite)) or np.any(np.abs(finite) >= 2**53):
+            raise ValueError("ordinal integer category outside exact float64 range")
+        ints = [float(v) for v in finite.tolist()]
+        if len(set(ints)) != len(ints):
+            raise ValueError("duplicate ordinal category")
+        return dict(kind="integer", strings=[], ints=ints)
+    raise ValueError("unsupported ordinal category dtype")
+
+
+def _export_ordinal_encoder(step, width, col_kinds):
+    if step.n_features_in_ != width:
+        raise ValueError("unsupported dimensionality change")
+    if step.handle_unknown not in ("error", "use_encoded_value"):
+        raise ValueError("unsupported ordinal handle_unknown")
+    if step.dtype != np.float64:
+        raise ValueError("unsupported ordinal dtype")
+    if (getattr(step, "infrequent_categories", None) is not None
+            or getattr(step, "min_frequency", None) is not None
+            or getattr(step, "max_categories", None) is not None):
+        raise ValueError("infrequent category grouping unsupported")
+    if any(k != "categorical" for k in col_kinds):
+        raise ValueError("ordinal encoder on numeric input")
+    # sklearn stores unknown_value=None in error mode and an int (or np.nan,
+    # rejected here) in use_encoded_value mode.
+    if step.handle_unknown == "use_encoded_value":
+        uv = step.unknown_value
+        if isinstance(uv, bool) or not isinstance(uv, (int, np.integer)) or not np.isfinite(float(uv)):
+            raise ValueError("unsupported ordinal unknown_value")
+        unknown_value = float(uv)
+    else:
+        unknown_value = None
+    emv = step.encoded_missing_value
+    if emv is None or (isinstance(emv, float) and np.isnan(emv)):
+        encoded_missing_value = None  # wire null -> NaN at runtime
+    else:
+        emv_f = float(emv)
+        if not np.isfinite(emv_f):
+            raise ValueError("non-finite ordinal encoded_missing_value")
+        encoded_missing_value = emv_f
+    if len(step.categories_) != width:
+        raise ValueError("invalid fitted categories")
+    columns = [_ordinal_categories(cats) for cats in step.categories_]
+    return (
+        dict(kind="ordinal_encoder", n_features_in=width, n_features_out=width,
+             state=dict(columns=columns, handle_unknown=step.handle_unknown,
+                        unknown_value=unknown_value, encoded_missing_value=encoded_missing_value)),
+        width,
+        ["numeric"] * width,
+    )
+
+
 def _export_branch_pipeline(trans, cols_r, col_kinds):
     if type(trans) is ColumnTransformer:
         raise ValueError("nested column transformer unsupported")
@@ -341,6 +428,7 @@ PREPROCESSOR_EXPORTERS = {
     RobustScaler: _export_robust_scaler,
     MaxAbsScaler: _export_max_abs_scaler,
     OneHotEncoder: _export_one_hot_encoder,
+    OrdinalEncoder: _export_ordinal_encoder,
     VarianceThreshold: _export_column_selector,
     SelectKBest: _export_column_selector,
     ColumnTransformer: _export_column_transformer,
