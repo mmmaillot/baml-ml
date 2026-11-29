@@ -36,7 +36,7 @@ calls `observability` and `contracts`, `contracts` calls `kernels`, and
 separate Python-side producer of the same `contracts/` wire JSON — it never
 runs inside the BAML runtime. Supported terminal estimators: linear
 (`LinearRegression`, `Ridge`, `Lasso`, `ElasticNet`, `SGDRegressor`,
-`HuberRegressor`, `LinearSVR`), logistic (`LogisticRegression`, binary
+`HuberRegressor`, `LinearSVR`), logistic (`LogisticRegression`,
 `SGDClassifier(loss="log_loss")`), trees/forests (`DecisionTreeClassifier`,
 `RandomForestClassifier`, `ExtraTreesClassifier`); exact scope and rejection
 rules live in [artifacts/README.md](../../artifacts/README.md).

@@ -92,17 +92,17 @@ def _export_sgd_classifier(model, n):
     if model.loss != "log_loss":
         raise ValueError("only SGDClassifier with loss=log_loss is supported")
     classes = _integer_classes(model, min_count=2)
-    if len(classes) != 2:
-        raise ValueError("unsupported OvR multiclass SGDClassifier")
     if np.any(np.asarray(model.n_iter_) >= model.max_iter):
         raise ValueError("fit may not have converged")
     if issparse(model.coef_) or issparse(model.intercept_):
         raise ValueError("sparse logistic weights are not supported")
+    kind = "logistic_binary" if len(classes) == 2 else "logistic_multinomial"
+    k = 1 if len(classes) == 2 else len(classes)
     return dict(
-        kind="logistic_binary",
+        kind=kind,
         n_features_in=n,
-        state=dict(weights=_finite(model.coef_, (1, n)),
-                   intercepts=_finite(model.intercept_, (1,)),
+        state=dict(weights=_finite(model.coef_, (k, n)),
+                   intercepts=_finite(model.intercept_, (k,)),
                    classes=classes),
     )
 
