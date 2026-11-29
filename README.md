@@ -2,7 +2,7 @@
 
 A hyperobservable inference runtime for models trained with scikit-learn, built in [BAML](https://boundaryml.com) (*the hyper-observable programming language*).
 
-Export fitted pipelines as portable, versioned, data-only JSON artifacts; load and execute them natively in a standalone BAML executable. Reconstruct individual predictions from preprocessing to output using native SQL queries over local BTEL recordings. Training stays outside the runtime. No Python at inference time, no pickle, no LLMs, and no API keys required.
+Export fitted pipelines as portable, data-only JSON artifacts; load and execute them natively in a standalone BAML executable. Reconstruct individual predictions from preprocessing to output using native SQL queries over local BTEL recordings. Training stays outside the runtime. No Python at inference time, no pickle, no LLMs, and no API keys required.
 
 > **Observability should be a property of the runtime, not a responsibility of the developer.**
 
@@ -123,7 +123,7 @@ function ObservedLinear(x: float[][], state: TracePrivate<LinearRegressionModel>
 }
 ```
 
-## Supported scope (`v0.2.0`)
+## Supported scope (`v0.3.0`)
 
 Validated against **scikit-learn 1.8.0**:
 
@@ -167,7 +167,7 @@ Median measurements on Apple M1 Pro for a packed 4,096-row Iris `predict-proba` 
 | shifted (4,096 OOD, capped) | `adaptive` | 64 | 61,185 | 142,593 | 59.0 MiB | 258.2 ms |
 | shifted (4,096 OOD, capped) | `shadow` | 64 | 101,987 | 252,158 | 64.9 MiB | 316.8 ms |
 
-On the sparse 4,096-row batch, `Adaptive` used **84% fewer combined BTEL + CAS bytes** than `Full` (172 kB vs 1,078 kB) while keeping healthy batches payload-free (797 B CAS = `Semantic`). Replaying 52–64 individual rows adds ~80–100 ms because each replayed row emits its own stage spans; `max_escalated_rows` bounds both storage and latency. See the [full adaptive & shadow report](experiments/adaptive_shadow/results/m1-pro-2026-11-27/report.md) and [SQL evidence](experiments/adaptive_shadow/results/m1-pro-2026-11-27/sql-evidence.json).
+On the sparse 4,096-row batch, `Adaptive` used **84% fewer combined BTEL + CAS bytes** than `Full` (172 kB vs 1,078 kB) while keeping healthy batches payload-free (797 B CAS = `Semantic`). Replaying 52–64 individual rows adds ~80–100 ms because each replayed row emits its own stage spans; `max_escalated_rows` bounds both storage and latency. These M1 Pro figures cover the `v0.2.0` baseline ([M1 Pro report](experiments/adaptive_shadow/results/m1-pro-2026-11-27/report.md) and [SQL evidence](experiments/adaptive_shadow/results/m1-pro-2026-11-27/sql-evidence.json)); a post-refactor Linux x86-64 (Intel Xeon) rerun on the canonical versionless contract (#94) is in [xeon-linux-2026-11-28](experiments/adaptive_shadow/results/xeon-linux-2026-11-28/report.md).
 
 ## Standalone delivery
 
@@ -189,7 +189,7 @@ bash experiments/native_ml_observability/run.sh /tmp/native-ml-observability
 
 1. Optional numerical acceleration only if measured inference profiles justify it ([#20](https://github.com/mmmaillot/baml-ml/issues/20), deferred).
 
-Done: `RandomForestClassifier` native ensemble traversal with sklearn parity and semantic traces (#72), the arbitrary-length pipeline contract (#73), extended `SimpleImputer` strategies + dense `OneHotEncoder` (#74), `ColumnTransformer` on heterogeneous tabular inputs (#75), and end-to-end heterogeneous pipelines + forests with `Adaptive`/`shadow`, standalone smoke and ADR (#76); the single artifact format was unified by #93 and converted to versionless typed `kind` + `state` operators by #94 — see the [flexible pipelines & forests ADR](docs/architecture/flexible-pipelines-and-forests.md) and [heterogeneous pipelines evidence](../experiments/heterogeneous_pipelines/README.md).
+Done: `RandomForestClassifier` native ensemble traversal with sklearn parity and semantic traces (#72), the arbitrary-length pipeline contract (#73), extended `SimpleImputer` strategies + dense `OneHotEncoder` (#74), `ColumnTransformer` on heterogeneous tabular inputs (#75), and end-to-end heterogeneous pipelines + forests with `Adaptive`/`shadow`, standalone smoke and ADR (#76); the single artifact format was unified by #93 and converted to versionless typed `kind` + `state` operators by #94 — see the [flexible pipelines & forests ADR](docs/architecture/flexible-pipelines-and-forests.md) and [heterogeneous pipelines evidence](experiments/heterogeneous_pipelines/README.md).
 
 [Architecture decision](docs/architecture/inference-first.md).
 
