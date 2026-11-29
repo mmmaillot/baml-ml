@@ -1,5 +1,4 @@
 {
-  "schema_version": 3,
   "source": "scikit-learn",
   "source_version": "1.8.0",
   "model_id": "conformance-synthetic",
@@ -20,7 +19,7 @@
       "kind": "column_transformer",
       "n_features_in": 4,
       "n_features_out": 5,
-      "column_transformer": {
+      "state": {
         "branches": [
           {
             "name": "num",
@@ -34,7 +33,7 @@
                 "kind": "standard_scaler",
                 "n_features_in": 2,
                 "n_features_out": 2,
-                "scaler": {
+                "state": {
                   "means": [
                     0.0,
                     0.0
@@ -58,7 +57,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "imputer": {
+                "state": {
                   "strategy": "most_frequent",
                   "value_kind": "string",
                   "statistics": [],
@@ -71,7 +70,7 @@
                 "kind": "one_hot_encoder",
                 "n_features_in": 1,
                 "n_features_out": 2,
-                "one_hot": {
+                "state": {
                   "columns": [
                     {
                       "kind": "string",
@@ -98,20 +97,19 @@
   "estimator": {
     "kind": "linear",
     "n_features_in": 5,
-    "weights": [
-      [
-        1.0,
-        0.0,
-        0.0,
-        1.0,
-        2.0
+    "state": {
+      "weights": [
+        [
+          1.0,
+          0.0,
+          0.0,
+          1.0,
+          2.0
+        ]
+      ],
+      "intercepts": [
+        0.5
       ]
-    ],
-    "intercepts": [
-      0.5
-    ],
-    "classes": [],
-    "nodes": [],
-    "trees": []
+    }
   }
 }

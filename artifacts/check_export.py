@@ -63,8 +63,9 @@ for model, feats in ((make_pipeline(SimpleImputer(),StandardScaler(with_std=Fals
     else:
         raise AssertionError("unsupported pipeline exported")
 
-# Schema v3 contract: arbitrary-length pipelines (0..N preprocessing steps),
-# dimension-chain validation and strict rejection of unsupported steps.
+# Versionless typed-operator contract: arbitrary-length pipelines (0..N
+# preprocessing steps), dimension-chain validation and strict rejection of
+# unsupported steps.
 yc = np.array([0, 1, 0])
 v3_cases = [
     (Pipeline([("est", LinearRegression())]).fit(x, y), ["a", "b"], 0),
@@ -74,11 +75,14 @@ v3_cases = [
 ]
 for model, feats, n_steps in v3_cases:
     a = export_artifact(model, feats)
-    assert a["schema_version"] == 3 and len(a["steps"]) == n_steps
+    assert set(a) == {"source", "source_version", "model_id", "features", "input_kinds", "steps", "estimator"}
+    assert len(a["steps"]) == n_steps
     width = len(feats)
     for i, step in enumerate(a["steps"]):
+        assert set(step) == {"kind", "n_features_in", "n_features_out", "state"}
         assert step["n_features_in"] == width
         width = step["n_features_out"]
+    assert set(a["estimator"]) == {"kind", "n_features_in", "state"}
     assert a["estimator"]["n_features_in"] == width
     assert a["input_kinds"] == ["numeric", "numeric"]
     assert a["model_id"] == hashlib.sha256(json.dumps({k: v for k, v in a.items() if k != "model_id"},
@@ -107,12 +111,12 @@ for strategy, fill in (("median", None), ("most_frequent", None), ("constant", -
                           StandardScaler(), LogisticRegression(max_iter=300))
     model.fit(np.nan_to_num(x), yc)
     a = export_artifact(model, ["a", "b"])
-    assert a["steps"][0]["imputer"]["strategy"] == strategy and a["steps"][0]["imputer"]["value_kind"] == "numeric"
+    assert a["steps"][0]["state"]["strategy"] == strategy and a["steps"][0]["state"]["value_kind"] == "numeric"
 strimp = make_pipeline(SimpleImputer(strategy="most_frequent"), OneHotEncoder(sparse_output=False),
                        LogisticRegression(max_iter=300)).fit(xcat, ycat)
 a = export_artifact(strimp, ["c", "s"])
 assert a["input_kinds"] == ["categorical", "categorical"]
-assert a["steps"][0]["imputer"]["value_kind"] == "string"
+assert a["steps"][0]["state"]["value_kind"] == "string"
 assert a["steps"][1]["kind"] == "one_hot_encoder" and a["steps"][1]["n_features_out"] == 6
 assert a["estimator"]["n_features_in"] == 6
 for drop in (None, "first", "if_binary"):
@@ -156,18 +160,18 @@ a = export_artifact(ct_model, ["age", "income", "c"])
 assert a["input_kinds"] == ["numeric", "numeric", "categorical"]
 step = a["steps"][0]
 assert step["kind"] == "column_transformer" and step["n_features_in"] == 3
-branches = step["column_transformer"]["branches"]
+branches = step["state"]["branches"]
 assert [b["name"] for b in branches] == ["num", "cat"]
 assert branches[0]["columns"] == [0, 1] and branches[1]["columns"] == [2]
 assert branches[1]["steps"][-1]["kind"] == "one_hot_encoder"
 assert step["n_features_out"] == a["estimator"]["n_features_in"] == 2 + 4
-assert step["column_transformer"]["remainder"] == "drop" and step["column_transformer"]["remainder_columns"] == []
+assert step["state"]["remainder"] == "drop" and step["state"]["remainder_columns"] == []
 ct_pt = make_pipeline(ColumnTransformer([("cat", make_pipeline(SimpleImputer(strategy="most_frequent"),
                                                                 OneHotEncoder(sparse_output=False)), [2])],
                                         remainder="passthrough"),
                       LogisticRegression(max_iter=1000)).fit(xh, yh)
 a = export_artifact(ct_pt, ["age", "income", "c"])
-assert a["steps"][0]["column_transformer"]["remainder_columns"] == [0, 1]
+assert a["steps"][0]["state"]["remainder_columns"] == [0, 1]
 assert a["steps"][0]["n_features_out"] == 4 + 2
 
 def rejects_ct(**kwargs):
@@ -202,8 +206,8 @@ forest = make_pipeline(SimpleImputer(), StandardScaler(),
                        RandomForestClassifier(n_estimators=4, max_depth=2, random_state=42)).fit(x, yc3)
 a = export_artifact(forest, ["a", "b"])
 assert a["estimator"]["kind"] == "random_forest_classifier"
-assert a["estimator"]["classes"] == [0, 1, 2] and len(a["estimator"]["trees"]) == 4
-for tree in a["estimator"]["trees"]:
+assert a["estimator"]["state"]["classes"] == [0, 1, 2] and len(a["estimator"]["state"]["trees"]) == 4
+for tree in a["estimator"]["state"]["trees"]:
     assert tree["n_features"] == 2 and tree["classes"] == [0, 1, 2]
     for node in tree["nodes"]:
         assert (node["probabilities"] != []) == (node["left"] == -1)
@@ -252,9 +256,9 @@ chained = Pipeline([("ct1", ct1), ("ct2", ct2), ("est", LogisticRegression(max_i
 chained.set_output(transform="pandas")
 chained.fit(df, yh)
 a = export_artifact(chained, ["age", "income", "city"])
-ct1_out = a["steps"][0]["column_transformer"]
+ct1_out = a["steps"][0]["state"]
 assert ct1_out["remainder"] == "passthrough" and ct1_out["remainder_columns"] == [0, 1]
-ct2_out = a["steps"][1]["column_transformer"]
+ct2_out = a["steps"][1]["state"]
 # "age" resolves against ct1's actual output names, landing at index 4.
 assert ct2_out["branches"][0]["columns"] == [4], ct2_out["branches"][0]["columns"]
 assert ct2_out["remainder_columns"] == [0, 1, 2, 3, 5]
@@ -267,7 +271,7 @@ ct_ept = make_pipeline(ColumnTransformer(
      ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"), OneHotEncoder(sparse_output=False)), [2])],
     remainder="drop"), LogisticRegression(max_iter=1000)).fit(xh, yh)
 a = export_artifact(ct_ept, ["age", "income", "c"])
-branches = a["steps"][0]["column_transformer"]["branches"]
+branches = a["steps"][0]["state"]["branches"]
 assert branches[0]["name"] == "keep" and branches[0]["mode"] == "passthrough" and branches[0]["columns"] == [0]
 fn_ct = make_pipeline(ColumnTransformer(
     [("f", FunctionTransformer(), [0, 1]),
@@ -312,14 +316,14 @@ a_pipe = export_artifact(ct_pipe, ["age", "income", "c"])
 ab, ap = dict(a_bare), dict(a_pipe)
 ab.pop("model_id")
 ap.pop("model_id")
-ew_b = ab["estimator"].pop("weights")
-ew_p = ap["estimator"].pop("weights")
-ei_b = ab["estimator"].pop("intercepts")
-ei_p = ap["estimator"].pop("intercepts")
+ew_b = ab["estimator"]["state"].pop("weights")
+ew_p = ap["estimator"]["state"].pop("weights")
+ei_b = ab["estimator"]["state"].pop("intercepts")
+ei_p = ap["estimator"]["state"].pop("intercepts")
 assert ab == ap
 np.testing.assert_allclose(ew_b, ew_p, rtol=1e-9, atol=1e-12)
 np.testing.assert_allclose(ei_b, ei_p, rtol=1e-9, atol=1e-12)
-branches = a_bare["steps"][0]["column_transformer"]["branches"]
+branches = a_bare["steps"][0]["state"]["branches"]
 assert branches[0]["mode"] == "pipeline" and len(branches[0]["steps"]) == 1
 assert branches[0]["steps"][0]["kind"] == "standard_scaler"
 assert branches[1]["mode"] == "pipeline" and branches[1]["steps"][0]["kind"] == "one_hot_encoder"
@@ -346,7 +350,7 @@ ct_chain = make_pipeline(
     StandardScaler(), LogisticRegression(max_iter=1000)).fit(xmix, yh)
 a = export_artifact(ct_chain, ["age", "c"])
 assert a["input_kinds"] == ["numeric", "categorical"]
-assert a["steps"][0]["column_transformer"]["branches"][0]["mode"] == "pipeline"
+assert a["steps"][0]["state"]["branches"][0]["mode"] == "pipeline"
 assert a["steps"][0]["n_features_out"] == 4 + 1
 assert a["steps"][1]["kind"] == "standard_scaler"
 assert a["estimator"]["n_features_in"] == 5

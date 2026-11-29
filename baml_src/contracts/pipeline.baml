@@ -1,9 +1,10 @@
-// Schema 3 arbitrary-length pipeline contract: JSON schema and decoding.
+// Versionless canonical pipeline contract: JSON schema and decoding.
+// Typed operators (kind + state) live in contracts/operators.baml; exact wire
+// field sets are checked in contracts/artifact_wire.baml.
 class TabularBatchInput {
   features string[]
   rows (float | string | null)[][]
 }
-
 
 
 function BatchCells(input: TabularBatchInput) -> Cell[][] {
@@ -70,49 +71,7 @@ function AllNumericKinds(kinds: ColumnKind[]) -> bool {
 }
 
 
-class ColumnTransformerBranch {
-  name string
-  columns int[]
-  mode string // "drop" | "passthrough" | "pipeline"
-  steps PipelineStep[]
-}
-
-
-
-class ColumnTransformerStep {
-  branches ColumnTransformerBranch[]
-  remainder string // "drop" | "passthrough"
-  remainder_columns int[] // resolved to explicit indices at export time
-}
-
-
-
-class PipelineStep {
-  kind string // "simple_imputer" | "standard_scaler" | "one_hot_encoder" | "column_transformer"
-  n_features_in int
-  n_features_out int
-  imputer SimpleImputerStep?
-  scaler ScalerStep?
-  one_hot OneHotEncoderStep?
-  column_transformer ColumnTransformerStep?
-}
-
-
-
-class PipelineEstimator {
-  kind string
-  n_features_in int
-  weights float[][]
-  intercepts float[]
-  classes int[]
-  nodes TreeNode[]
-  trees TreeClassifierState[]
-}
-
-
-
 class FittedPipelineArtifact {
-  schema_version int
   source string
   source_version string
   model_id string
@@ -123,9 +82,15 @@ class FittedPipelineArtifact {
 }
 
 
+// Strict decode: exact wire field sets first (the JSON decoder ignores unknown
+// fields), then the typed decode. Both failures raise InvalidArgument.
 
 function DecodePipelineArtifact(raw: string) -> FittedPipelineArtifact {
-  baml.json.decode<FittedPipelineArtifact>(raw)
+  let wire = ArtifactWireError(raw);
+  if (wire != "") { throw baml.errors.InvalidArgument { message: wire }; }
+  let a = baml.json.decode<FittedPipelineArtifact>(raw) catch_all (e) { _ => null };
+  if (a == null) { throw baml.errors.InvalidArgument { message: "artifact: malformed artifact JSON" }; }
+  a
 }
 
 
@@ -153,7 +118,6 @@ function ColumnKindsOf(a: FittedPipelineArtifact) -> ColumnKind[] {
   for (let j = 0; j < n; j += 1) { kinds.push(InputKindAt(a, j)); }
   kinds
 }
-
 
 
 function ValidatePipelineInput(cells: Cell[][], kinds: ColumnKind[]) -> string {
@@ -204,20 +168,31 @@ function InitialPipelineBatch(cells: Cell[][], kinds: ColumnKind[]) -> TabularBa
 }
 
 
+function EstimatorClasses(e: PipelineEstimator) -> int[] {
+  let st = e.state;
+  if (st is LogisticState) { return st.classes; }
+  if (st is TreeState) { return st.classes; }
+  if (st is ForestState) { return st.classes; }
+  []
+}
+
+
 function PipelineLogisticModel(e: PipelineEstimator) -> LogisticRegressionModel {
-  let weights = e.weights;
-  let intercepts = e.intercepts;
+  let st = e.state;
+  if (!(st is LogisticState)) {
+    return LogisticRegressionModel { classes: [], weights: [], intercepts: [], n_features: e.n_features_in };
+  }
+  let weights = st.weights;
+  let intercepts = st.intercepts;
   if (e.kind == "logistic_binary") {
     let zero: float[] = [];
     for (let j = 0; j < e.n_features_in; j += 1) { zero.push(0.0); }
-    weights = [zero, e.weights[0]];
-    intercepts = [0.0, e.intercepts[0]];
+    weights = [zero, st.weights[0]];
+    intercepts = [0.0, st.intercepts[0]];
   }
-  LogisticRegressionModel { classes: e.classes, weights: weights, intercepts: intercepts, n_features: e.n_features_in }
+  LogisticRegressionModel { classes: st.classes, weights: weights, intercepts: intercepts, n_features: e.n_features_in }
 }
 
 // Terminal estimator dispatch. Classifiers fill labels and probs; linear
 // fills values. Label-only classification skips the observed softmax span
 // unless compute_probs is set (Adaptive signal collection).
-
-

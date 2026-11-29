@@ -1,5 +1,4 @@
 {
-  "schema_version": 3,
   "source": "scikit-learn",
   "source_version": "1.8.0",
   "features": [
@@ -15,7 +14,7 @@
       "kind": "simple_imputer",
       "n_features_in": 2,
       "n_features_out": 2,
-      "imputer": {
+      "state": {
         "strategy": "most_frequent",
         "value_kind": "string",
         "statistics": [],
@@ -29,7 +28,7 @@
       "kind": "one_hot_encoder",
       "n_features_in": 2,
       "n_features_out": 6,
-      "one_hot": {
+      "state": {
         "columns": [
           {
             "kind": "string",
@@ -58,25 +57,25 @@
   "estimator": {
     "kind": "logistic_binary",
     "n_features_in": 6,
-    "weights": [
-      [
-        -0.4905591960184734,
-        0.417682173358251,
-        0.07287433530018257,
-        -0.5346353357741758,
-        0.9108498718710468,
-        -0.37621722345691155
+    "state": {
+      "weights": [
+        [
+          -0.4905591960184734,
+          0.417682173358251,
+          0.07287433530018257,
+          -0.5346353357741758,
+          0.9108498718710468,
+          -0.37621722345691155
+        ]
+      ],
+      "intercepts": [
+        0.07280680615821752
+      ],
+      "classes": [
+        0,
+        1
       ]
-    ],
-    "intercepts": [
-      0.07280680615821752
-    ],
-    "classes": [
-      0,
-      1
-    ],
-    "nodes": [],
-    "trees": []
+    }
   },
-  "model_id": "f227e589bc3be399a156ab4abfde374d63179610bfea0588317059fab3e125db"
+  "model_id": "a83c85de2c6398af7af51c9eb6f3a3824ef8753f81738240084a60fcb3d94e71"
 }

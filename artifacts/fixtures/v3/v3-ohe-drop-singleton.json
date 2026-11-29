@@ -1,5 +1,4 @@
 {
-  "schema_version": 3,
   "source": "scikit-learn",
   "source_version": "1.8.0",
   "features": [
@@ -15,7 +14,7 @@
       "kind": "one_hot_encoder",
       "n_features_in": 2,
       "n_features_out": 1,
-      "one_hot": {
+      "state": {
         "columns": [
           {
             "kind": "string",
@@ -41,20 +40,20 @@
   "estimator": {
     "kind": "logistic_binary",
     "n_features_in": 1,
-    "weights": [
-      [
-        1.098249152861957
+    "state": {
+      "weights": [
+        [
+          1.098249152861957
+        ]
+      ],
+      "intercepts": [
+        -0.548997926289584
+      ],
+      "classes": [
+        0,
+        1
       ]
-    ],
-    "intercepts": [
-      -0.548997926289584
-    ],
-    "classes": [
-      0,
-      1
-    ],
-    "nodes": [],
-    "trees": []
+    }
   },
-  "model_id": "23c47ac58f9201a578b79fcfac738ec75a221d1f9bc43ea85e304e1dd8c5d565"
+  "model_id": "16bfe7a6333167311fd947d1a3c4a66f095ed69e6e450403758000c3f2253174"
 }

@@ -64,32 +64,31 @@ function ObservedOneHotEncode(batch: TabularBatch, state: TracePrivate<OneHotEnc
 
 // Internal: execute one validated step. Used by top-level pipelines and by
 // column transformer branches; the caller supplies the step index metadata.
+// Dispatch follows the typed state; the kind tag is validated to match at load.
 
-function RunOneStep(cur: TabularBatch, s: PipelineStep, index: int, opts: trace.Options, exec: PipelineExecution) -> TabularBatch throws InferenceFailure {
-  if (s.kind == "simple_imputer") {
-    let imp = s.imputer;
-    if (imp == null) { throw InferenceFailure { stage: "imputation", message: "artifact: malformed simple_imputer step" }; }
-    return ObservedImputeStep(cur, TracePrivate<SimpleImputerStep> { value: imp }, $trace = StepOptions(opts, index, s.kind));
+function RunOneStepState(cur: TabularBatch, kind: string, n_in: int, n_out: int, state: StepState, index: int, opts: trace.Options, exec: PipelineExecution) -> TabularBatch throws InferenceFailure {
+  if (state is SimpleImputerStep) {
+    return ObservedImputeStep(cur, TracePrivate<SimpleImputerStep> { value: state }, $trace = StepOptions(opts, index, kind));
   }
-  if (s.kind == "standard_scaler") {
-    let sc = s.scaler;
-    if (sc == null) { throw InferenceFailure { stage: "standardization", message: "artifact: malformed standard_scaler step" }; }
-    let out = ObservedScaleStep(cur, TracePrivate<ScalerStep> { value: sc }, $trace = StepOptions(opts, index, s.kind));
+  if (state is ScalerStep) {
+    let out = ObservedScaleStep(cur, TracePrivate<ScalerStep> { value: state }, $trace = StepOptions(opts, index, kind));
     // Scaler output is dense: aggregate z-scores without unboxing cells, but
     // only when row signals are actually collected.
     if (exec.collect) { MergeScalerAbsMax(exec, BatchDense(out)); }
     return out;
   }
-  if (s.kind == "one_hot_encoder") {
-    let ohe = s.one_hot;
-    if (ohe == null) { throw InferenceFailure { stage: "one_hot_encoding", message: "artifact: malformed one_hot_encoder step" }; }
-    return ObservedOneHotEncode(cur, TracePrivate<OneHotEncoderStep> { value: ohe }, $trace = StepOptions(opts, index, s.kind));
+  if (state is OneHotEncoderStep) {
+    return ObservedOneHotEncode(cur, TracePrivate<OneHotEncoderStep> { value: state }, $trace = StepOptions(opts, index, kind));
   }
-  if (s.kind == "column_transformer") {
-    if (s.column_transformer == null) { throw InferenceFailure { stage: "column_transform", message: "artifact: malformed column_transformer step" }; }
-    return ObservedColumnTransformer(cur, TracePrivate<PipelineStep> { value: s }, index, opts, exec, $trace = StepOptions(opts, index, s.kind));
+  if (state is ColumnTransformerStep) {
+    return ObservedColumnTransformer(cur, TracePrivate<ColumnTransformerStep> { value: state }, n_in, n_out, index, opts, exec, $trace = StepOptions(opts, index, kind));
   }
   throw InferenceFailure { stage: "preprocessing", message: "artifact: unsupported pipeline step kind" };
+}
+
+
+function RunOneStep(cur: TabularBatch, s: PipelineStep, index: int, opts: trace.Options, exec: PipelineExecution) -> TabularBatch throws InferenceFailure {
+  RunOneStepState(cur, s.kind, s.n_features_in, s.n_features_out, s.state, index, opts, exec)
 }
 
 
@@ -118,17 +117,16 @@ function ObservedColumnTransformerBranch(sub: TabularBatch, state: TracePrivate<
   if (branch.mode == "drop") { return DenseBatch([]); }
   let cur = sub;
   for (let k = 0; k < branch.steps.length(); k += 1) {
-    cur = RunOneStep(cur, branch.steps[k], index, opts, exec);
+    let s = branch.steps[k];
+    cur = RunOneStepState(cur, s.kind, s.n_features_in, s.n_features_out, s.state, index, opts, exec);
   }
   cur
 }
 
 // Internal: extract the selected columns of one row.
 
-function ColumnTransformerStepCore(b: TabularBatch, step: PipelineStep, opts: trace.Options, index: int, exec: PipelineExecution) -> BatchResult {
-  let ct = step.column_transformer;
-  if (ct == null) { return BatchResult { ok: false, batch: MixedBatch([]), error: "artifact: malformed column_transformer step" }; }
-  let err = CheckBatchDims(b, step.n_features_in);
+function ColumnTransformerStepCore(b: TabularBatch, ct: ColumnTransformerStep, n_in: int, n_out: int, opts: trace.Options, index: int, exec: PipelineExecution) -> BatchResult {
+  let err = CheckBatchDims(b, n_in);
   let rows = if (b.kind == StorageKind.DenseFloat) { b.dense.length() } else { b.cells.length() };
   // Each branch transforms the whole selected sub-matrix once; outputs are
   // then concatenated row by row in branch order on the dense track.
@@ -174,7 +172,7 @@ function ColumnTransformerStepCore(b: TabularBatch, step: PipelineStep, opts: tr
     }
   }
   // Column count of every output row must equal the validated n_features_out.
-  if (err == "" && out.length() > 0 && out[0].length() != step.n_features_out) {
+  if (err == "" && out.length() > 0 && out[0].length() != n_out) {
     err = "column_transform: branch output dimension mismatch";
   }
   if (err == "") {
@@ -192,8 +190,8 @@ function ColumnTransformerStepCore(b: TabularBatch, step: PipelineStep, opts: tr
 
 
 // @contract(btel-v1)
-function ObservedColumnTransformer(batch: TabularBatch, state: TracePrivate<PipelineStep>, index: int, opts: trace.Options, exec: PipelineExecution) -> TabularBatch throws InferenceFailure {
-  let r = ColumnTransformerStepCore(batch, state.value, opts, index, exec);
+function ObservedColumnTransformer(batch: TabularBatch, state: TracePrivate<ColumnTransformerStep>, n_in: int, n_out: int, index: int, opts: trace.Options, exec: PipelineExecution) -> TabularBatch throws InferenceFailure {
+  let r = ColumnTransformerStepCore(batch, state.value, n_in, n_out, opts, index, exec);
   if (!r.ok) { throw InferenceFailure { stage: "column_transform", message: r.error }; }
   r.batch
 }
@@ -203,33 +201,34 @@ function ObservedColumnTransformer(batch: TabularBatch, state: TracePrivate<Pipe
 
 function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation: Operation, full: bool, compute_probs: bool, opts: trace.Options) -> PipelineRun throws InferenceFailure {
   let e = a.estimator;
-  if (e.kind == "linear") {
+  let st = e.state;
+  if (st is LinearState) {
     if (operation == Operation.PredictProba) {
       throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
     }
-    let r = ObservedLinear(x, TracePrivate<LinearRegressionModel> { value: LinearRegressionModel { coefficients: e.weights[0], intercept: e.intercepts[0], n_features: e.n_features_in } }, $trace = opts);
+    let r = ObservedLinear(x, TracePrivate<LinearRegressionModel> { value: LinearRegressionModel { coefficients: st.weights[0], intercept: st.intercepts[0], n_features: e.n_features_in } }, $trace = opts);
     return PipelineRun { values: r.value, labels: [], probs: [] };
   }
-  if (e.kind == "logistic_binary" || e.kind == "logistic_multinomial") {
+  if (st is LogisticState) {
     let model = PipelineLogisticModel(e);
     let scores = ObservedDecisionScores(x, TracePrivate<LogisticRegressionModel> { value: model }, $trace = opts);
     if (operation == Operation.PredictProba) {
       let p = ObservedSoftmax(scores, $trace = opts);
-      return PipelineRun { values: [], labels: ClassLabels(scores, e.classes), probs: p.probs };
+      return PipelineRun { values: [], labels: ClassLabels(scores, st.classes), probs: p.probs };
     }
-    let l = ObservedLabels(scores, e.classes, $trace = opts);
+    let l = ObservedLabels(scores, st.classes, $trace = opts);
     let probs: float[][] = [];
     if (compute_probs) {
       for (let i = 0; i < scores.length(); i += 1) { probs.push(SoftmaxRow(scores[i])); }
     }
     return PipelineRun { values: [], labels: l.value, probs: probs };
   }
-  if (e.kind == "decision_tree_classifier") {
-    let r = ObservedTreeTraversal(x, TracePrivate<TreeClassifierState> { value: TreeClassifierState { n_features: e.n_features_in, classes: e.classes, nodes: e.nodes } }, full, $trace = opts);
+  if (st is TreeState) {
+    let r = ObservedTreeTraversal(x, TracePrivate<TreeClassifierState> { value: TreeClassifierState { n_features: e.n_features_in, classes: st.classes, nodes: st.nodes } }, full, $trace = opts);
     return PipelineRun { values: [], labels: r.labels, probs: r.probs };
   }
-  if (e.kind == "random_forest_classifier") {
-    let r = ObservedForestTraversal(x, TracePrivate<ForestClassifierState> { value: ForestClassifierState { n_features: e.n_features_in, classes: e.classes, trees: e.trees } }, full, $trace = opts);
+  if (st is ForestState) {
+    let r = ObservedForestTraversal(x, TracePrivate<ForestClassifierState> { value: ForestClassifierState { n_features: e.n_features_in, classes: st.classes, trees: st.trees } }, full, $trace = opts);
     return PipelineRun { values: [], labels: r.labels, probs: r.probs };
   }
   throw InferenceFailure { stage: "prediction", message: "artifact: unsupported estimator" };

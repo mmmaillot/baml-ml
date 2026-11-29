@@ -1,30 +1,38 @@
-# ADR: flexible pipelines (schema v3) and random forests
+# ADR: flexible pipelines (versionless typed operators) and random forests
 
-Status: accepted, 2026-11-27; made the sole artifact format by #93. Implements
-#73, #74, #75 and #76 (re-landing the reverted #72 RandomForestClassifier work
-as a pipeline terminal estimator), superseding the rigid three-step
+Status: accepted, 2026-11-27; made the sole artifact format by #93; converted
+to the versionless typed-operator contract by #94. Implements #73, #74, #75
+and #76 (re-landing the reverted #72 RandomForestClassifier work as a pipeline
+terminal estimator), superseding the rigid three-step
 `SimpleImputer -> StandardScaler -> Estimator` restriction of the retired
 schema 1 & 2 artifacts.
 
 ## Decision
 
-Introduce the canonical `schema_version = 3` data-only artifact for
-arbitrary-length sequential pipelines:
+Introduce the canonical versionless data-only artifact for arbitrary-length
+sequential pipelines. Every step and the terminal estimator is a typed
+operator: a `kind` tag plus an operation-specific `state` payload (no
+`schema_version`, no optional-field bags); wire field sets are exact and
+`kind`/`state` mismatches are rejected at load:
 
 ```
 features: string[]                 // ordered input columns
 input_kinds: string[]              // per column "numeric" | "categorical"
-steps: [                           // 0..N typed preprocessing steps, ordered
+steps: [                           // 0..N typed operator steps, ordered
   { kind: "simple_imputer", n_features_in, n_features_out,
-    imputer: { strategy, value_kind, statistics, fill_strings } }
-  { kind: "standard_scaler", n_features_in, n_features_out, scaler: { means, scales } }
+    state: { strategy, value_kind, statistics, fill_strings } }
+  { kind: "standard_scaler", n_features_in, n_features_out, state: { means, scales } }
   { kind: "one_hot_encoder", n_features_in, n_features_out,
-    one_hot: { columns: [{ kind: "string"|"integer", strings, ints }], handle_unknown, drop } }
+    state: { columns: [{ kind: "string"|"integer", strings, ints }], handle_unknown, drop } }
   { kind: "column_transformer", n_features_in, n_features_out,
-    column_transformer: { branches: [{ name, columns, mode, steps }], remainder, remainder_columns } }
+    state: { branches: [{ name, columns, mode, steps: [AtomicStep] }], remainder, remainder_columns } }
 ]
-estimator: { kind, n_features_in, weights, intercepts, classes, nodes, trees }
+estimator: { kind, n_features_in, state }   // state: LinearState | LogisticState | TreeState | ForestState
 ```
+
+Branch `steps` are atomic (`AtomicStep`: imputer/scaler/one-hot only), so a
+nested `ColumnTransformer` is rejected by type construction in addition to
+validation.
 
 - Estimator kinds: `linear`, `logistic_binary`, `logistic_multinomial`,
   `decision_tree_classifier`, `random_forest_classifier`.
@@ -78,8 +86,8 @@ Terminal estimators reuse `ObservedLinear`, `ObservedDecisionScores` /
 `ObservedSoftmax` / `ObservedLabels`, `ObservedTreeTraversal` and the single
 batch span `ObservedForestTraversal`. All modes (`Timing`, `Semantic`, `Full`,
 `Adaptive`, `BAML_TELEMETRY=off`) and same-family `shadow` (matching
-`estimator_kind`, ordered `features`, ordered `classes`, equal
-`schema_version`) are supported. `Adaptive` fires `missing_input` on null
+`estimator_kind`, ordered `features`, ordered `classes`; the artifact itself is
+versionless) are supported. `Adaptive` fires `missing_input` on null
 numeric or categorical cells and evaluates `extreme_zscore` on the per-row
 maximum absolute z-score aggregated across every `standard_scaler` step and
 branch execution, so the trigger never depends on branch execution order
@@ -105,8 +113,11 @@ and `score_delta` work unchanged on forest averaged probabilities. Failure stage
 ## Consequences
 
 - The legacy schema 1 & 2 artifacts, readers, loaders and exporters were
-  removed by #93; `BatchOutput` (`schema_version = 1`) and `ShadowOutput` wire
-  contracts are unchanged.
+  removed by #93; #94 removed the artifact `schema_version` field and the
+  step/estimator optional-field bags in favor of typed `kind` + `state`
+  operators, and dropped `baml_ml.schema_version` from BTEL metadata.
+  `BatchOutput` (`schema_version = 1`) and `ShadowOutput` wire contracts are
+  unchanged.
 - The execution engine is two-track: numeric-only artifacts keep the dense
   `float[][]` wire matrix (`NaN` = missing) on the `DenseFloat` track end to
   end; Full observation materializes a separate `Cell[][]` trace payload.

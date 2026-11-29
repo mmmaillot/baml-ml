@@ -1,5 +1,4 @@
 {
-  "schema_version": 3,
   "source": "scikit-learn",
   "source_version": "1.8.0",
   "features": [
@@ -17,7 +16,7 @@
       "kind": "column_transformer",
       "n_features_in": 3,
       "n_features_out": 6,
-      "column_transformer": {
+      "state": {
         "branches": [
           {
             "name": "num",
@@ -31,7 +30,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 2,
                 "n_features_out": 2,
-                "imputer": {
+                "state": {
                   "strategy": "mean",
                   "value_kind": "numeric",
                   "statistics": [
@@ -45,7 +44,7 @@
                 "kind": "standard_scaler",
                 "n_features_in": 2,
                 "n_features_out": 2,
-                "scaler": {
+                "state": {
                   "means": [
                     40.49302219131267,
                     56988.22397377852
@@ -69,7 +68,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "imputer": {
+                "state": {
                   "strategy": "most_frequent",
                   "value_kind": "string",
                   "statistics": [],
@@ -82,7 +81,7 @@
                 "kind": "one_hot_encoder",
                 "n_features_in": 1,
                 "n_features_out": 4,
-                "one_hot": {
+                "state": {
                   "columns": [
                     {
                       "kind": "string",
@@ -110,7 +109,7 @@
       "kind": "standard_scaler",
       "n_features_in": 6,
       "n_features_out": 6,
-      "scaler": {
+      "state": {
         "means": [
           -8.326672684688674e-17,
           3.585095183685401e-16,
@@ -133,25 +132,25 @@
   "estimator": {
     "kind": "logistic_binary",
     "n_features_in": 6,
-    "weights": [
-      [
-        0.39913311853864036,
-        1.5249714928502536,
-        0.051676146348583474,
-        -0.6611888607622848,
-        0.09455301869392187,
-        0.6152348793782345
+    "state": {
+      "weights": [
+        [
+          0.39913311853864036,
+          1.5249714928502536,
+          0.051676146348583474,
+          -0.6611888607622848,
+          0.09455301869392187,
+          0.6152348793782345
+        ]
+      ],
+      "intercepts": [
+        2.4974877534461717
+      ],
+      "classes": [
+        0,
+        1
       ]
-    ],
-    "intercepts": [
-      2.4974877534461717
-    ],
-    "classes": [
-      0,
-      1
-    ],
-    "nodes": [],
-    "trees": []
+    }
   },
-  "model_id": "74e68c7e27a272642195091484ea320df7088c44ddfdaae1e812854ffb9aeaf0"
+  "model_id": "72dff90707cb5623362b2f5e5249ffb439b0ec41157322458e2e6615a6e9fe11"
 }

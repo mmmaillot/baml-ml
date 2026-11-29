@@ -1,6 +1,6 @@
 """baml_ml_export: the sklearn -> BAML artifact exporter package.
 
-Domain modules (no version suffixes; schema_version is wire data only):
+Domain modules (no version suffixes; the artifact wire format is versionless):
 - common: shared parameter/feature validation helpers
 - estimators: terminal estimator exporters + registry
 - preprocessors: preprocessing step exporters + registry (incl. ColumnTransformer)

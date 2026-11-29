@@ -1,6 +1,7 @@
-"""Preprocessing step exporters (schema v3), including ColumnTransformer.
+"""Preprocessing step exporters (versionless typed operators), including ColumnTransformer.
 
-Bare supported preprocessors passed directly inside ColumnTransformer
+Each step dict carries a `kind` tag plus a typed `state` payload (no optional
+bags). Bare supported preprocessors passed directly inside ColumnTransformer
 branches (e.g. ("num", StandardScaler(), [0, 1])) are normalized at export
 time into a 1-step mode="pipeline" branch; "passthrough" stays passthrough
 (sklearn fits it as an identity FunctionTransformer) and any other bare
@@ -41,8 +42,8 @@ def _export_simple_imputer(step, width, col_kinds):
             raise ValueError("numeric imputer on categorical input")
         return (
             dict(kind="simple_imputer", n_features_in=width, n_features_out=width,
-                 imputer=dict(strategy=step.strategy, value_kind="numeric",
-                              statistics=arr.tolist(), fill_strings=[])),
+                 state=dict(strategy=step.strategy, value_kind="numeric",
+                            statistics=arr.tolist(), fill_strings=[])),
             width,
             list(col_kinds),
         )
@@ -55,8 +56,8 @@ def _export_simple_imputer(step, width, col_kinds):
             raise ValueError("string imputer on numeric input")
         return (
             dict(kind="simple_imputer", n_features_in=width, n_features_out=width,
-                 imputer=dict(strategy=step.strategy, value_kind="string",
-                              statistics=[], fill_strings=list(vals))),
+                 state=dict(strategy=step.strategy, value_kind="string",
+                            statistics=[], fill_strings=list(vals))),
             width,
             list(col_kinds),
         )
@@ -76,7 +77,7 @@ def _export_standard_scaler(step, width, col_kinds):
         raise ValueError("scaler on categorical input")
     return (
         dict(kind="standard_scaler", n_features_in=width, n_features_out=width,
-             scaler=dict(means=sm, scales=ss)),
+             state=dict(means=sm, scales=ss)),
         width,
         list(col_kinds),
     )
@@ -128,8 +129,8 @@ def _export_one_hot_encoder(step, width, col_kinds):
         raise ValueError("one-hot output dimension mismatch")
     return (
         dict(kind="one_hot_encoder", n_features_in=width, n_features_out=n_out,
-             one_hot=dict(columns=columns, handle_unknown=step.handle_unknown,
-                          drop=step.drop)),
+             state=dict(columns=columns, handle_unknown=step.handle_unknown,
+                        drop=step.drop)),
         n_out,
         ["numeric"] * n_out,
     )
@@ -236,7 +237,7 @@ def _export_column_transformer(step, width, col_kinds, features):
         raise ValueError("column transformer output dimension mismatch")
     return (
         dict(kind="column_transformer", n_features_in=width, n_features_out=n_out,
-             column_transformer=dict(branches=branches, remainder=remainder, remainder_columns=rem_cols)),
+             state=dict(branches=branches, remainder=remainder, remainder_columns=rem_cols)),
         n_out,
         ["numeric"] * n_out,
     )
@@ -252,7 +253,7 @@ PREPROCESSOR_EXPORTERS = {
 
 
 def export_preprocessor(step, width, col_kinds, features=None):
-    """Export one preprocessing step of a schema v3 pipeline.
+    """Export one preprocessing step of the versionless typed pipeline.
 
     Returns (step_dict, n_features_out, output_column_kinds).
     """

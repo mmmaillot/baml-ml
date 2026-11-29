@@ -1,8 +1,7 @@
-"""Canonical schema-3 pipeline export (versionless API).
+"""Canonical versionless pipeline export with typed operators.
 
 `export_artifact` / `write_artifact_json` are the primary recommended API;
-schema_version = 3 is wire data, never part of a Python module or function
-name.
+the artifact wire format carries no version field (single-format 0.x policy).
 """
 import json
 import sklearn
@@ -15,7 +14,8 @@ from .type_inference import infer_input_kinds, output_names
 
 
 def export_artifact(pipeline, features, input_kinds=None):
-    """Export an arbitrary-length sklearn Pipeline into the schema v3 contract.
+    """Export an arbitrary-length sklearn Pipeline into the versionless
+    canonical artifact (typed kind + state operators).
 
     The last step must be a supported estimator; all preceding steps must be
     supported dense preprocessors. Dimensionality is validated along the
@@ -49,14 +49,14 @@ def export_artifact(pipeline, features, input_kinds=None):
     if any(k != "numeric" for k in col_kinds):
         raise ValueError("terminal estimator input is not numeric")
     estimator = export_estimator(est, width)
-    a = dict(schema_version=3, source="scikit-learn", source_version=sklearn.__version__,
+    a = dict(source="scikit-learn", source_version=sklearn.__version__,
              features=features, input_kinds=input_kinds, steps=step_dicts, estimator=estimator)
     a["model_id"] = _model_id(a)
     return a
 
 
 def write_artifact_json(pipeline, features, path, input_kinds=None):
-    """Export a pipeline and write the schema v3 artifact JSON to `path`."""
+    """Export a pipeline and write the versionless artifact JSON to `path`."""
     artifact = export_artifact(pipeline, features, input_kinds)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(artifact, f, indent=2, allow_nan=False)

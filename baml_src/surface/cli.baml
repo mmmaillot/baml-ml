@@ -104,16 +104,17 @@ function RunPipelineBatch(raw_model: string, raw_input: string, operation: Opera
   } else {
     BatchCells(input)
   };
+  let classes = EstimatorClasses(a.estimator);
   if (operation == Operation.PredictProba) {
     let r = m.predict_proba(execution, input.features);
     FailOnHandleError(r.ok, r.error);
-    return BatchOutputOf(a.model_id, a.estimator.kind, operation, a.estimator.classes, r.probs);
+    return BatchOutputOf(a.model_id, a.estimator.kind, operation, classes, r.probs);
   }
   let r = m.predict(execution, input.features);
   FailOnHandleError(r.ok, r.error);
   if (a.estimator.kind == "linear") {
     return BatchOutputOf(a.model_id, a.estimator.kind, operation, [], r.values);
   }
-  BatchOutputOf(a.model_id, a.estimator.kind, operation, a.estimator.classes, r.labels)
+  BatchOutputOf(a.model_id, a.estimator.kind, operation, classes, r.labels)
 }
 

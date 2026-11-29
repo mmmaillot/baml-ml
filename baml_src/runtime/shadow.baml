@@ -42,12 +42,9 @@ function CheckShadowCompatibility(
     input: ShadowInput,
     operation: Operation,
 ) -> void {
-    if (
-        champion.schema_version != challenger.schema_version
-            || champion.estimator_kind != challenger.estimator_kind
-    ) {
+    if (champion.estimator_kind != challenger.estimator_kind) {
         throw baml.errors.InvalidArgument {
-            message: "shadow: models must have the same schema version and estimator kind",
+            message: "shadow: models must have the same estimator kind",
         };
     }
     if (operation == Operation.PredictProba && champion.estimator_kind == "linear") {

@@ -33,10 +33,11 @@ function Contains(haystack: string, needle: string) -> bool {
   haystack.split(needle).length() > 1
 }
 
-// Every catalog entry goes through the single canonical validator and loader.
+// Every catalog entry goes through the single canonical wire+semantic check
+// and the loader.
 
 function ValidateArtifact(raw: string) -> string {
-  PipelineArtifactError(DecodePipelineArtifact(raw))
+  ArtifactLoadError(raw)
 }
 
 function LoadCanonical(raw: string) -> string {
@@ -87,22 +88,36 @@ test "conformance_non_finite_parameters_rejected_in_memory" {
   // JSON has no non-finite float form, so these mutations are applied to
   // decoded artifacts directly; IsFinite must reject both NaN and +-inf.
   let v3 = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/synthetic.json")));
-  let ct = v3.steps[0].column_transformer;
-  if (ct != null) {
-    let sc = ct.branches[0].steps[0].scaler;
-    if (sc != null) { sc.scales[0] = float.nan(); }
+  let ct = v3.steps[0].state;
+  if (ct is ColumnTransformerStep) {
+    let sc = ct.branches[0].steps[0].state;
+    if (sc is ScalerStep) { sc.scales[0] = float.nan(); }
   }
   assert.equal(PipelineArtifactError(v3), "artifact: invalid scaler parameters")
   let v3b = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/synthetic.json")));
-  v3b.estimator.weights[0][0] = float.inf();
+  let est = v3b.estimator.state;
+  if (est is LinearState) { est.weights[0][0] = float.inf(); }
   assert.equal(PipelineArtifactError(v3b), "artifact: non-finite weight")
   let iris = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/iris.json"));
-  iris.estimator.weights[0][0] = float.nan();
+  let ei = iris.estimator.state;
+  if (ei is LogisticState) { ei.weights[0][0] = float.nan(); }
   assert.equal(PipelineArtifactError(iris), "artifact: non-finite weight")
   let iris2 = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/iris.json"));
-  let sc2 = iris2.steps[0].imputer;
-  if (sc2 != null) { sc2.statistics[0] = float.inf(); }
+  let imp2 = iris2.steps[0].state;
+  if (imp2 is SimpleImputerStep) { imp2.statistics[0] = float.inf(); }
   assert.equal(PipelineArtifactError(iris2), "artifact: non-finite imputer statistic")
+}
+
+test "conformance_kind_state_mismatch_rejected_in_memory" {
+  let v3 = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/synthetic.json")));
+  v3.steps[0].kind = "one_hot_encoder"; // payload is a column transformer
+  assert.equal(PipelineArtifactError(v3), "artifact: step kind/state mismatch")
+  let v3b = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/synthetic.json")));
+  v3b.estimator.kind = "decision_tree_classifier"; // payload is linear
+  assert.equal(PipelineArtifactError(v3b), "artifact: estimator kind/state mismatch")
+  // The same mutations serialized back to wire JSON are rejected at load.
+  assert.is_true(Contains(ArtifactLoadError(baml.json.stringify(v3)), "artifact: step kind/state mismatch"))
+  assert.is_true(Contains(ArtifactLoadError(baml.json.stringify(v3b)), "artifact: estimator kind/state mismatch"))
 }
 
 test "internal_enums_parse_once_at_wire_boundaries" {

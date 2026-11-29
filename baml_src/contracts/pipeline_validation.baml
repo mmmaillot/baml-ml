@@ -1,40 +1,48 @@
-// Schema 3 static artifact/type-chain validation (no tracing).
+// Static artifact/type-chain validation (no tracing) for the versionless
+// typed-operator contract: kind resolution, kind/state agreement, fitted-state
+// dimensions and the feature/column-kind chain. Exact wire field sets are
+// checked separately in contracts/artifact_wire.baml.
 // Shared invariants (provenance, feature names, classes, scaler and matrix
 // finiteness) live in contracts/invariants.baml.
 
 function PipelineEstimatorError(e: PipelineEstimator, n: int) -> string {
   if (e.n_features_in != n) { return "artifact: estimator input dimension mismatch"; }
+  let st = e.state;
   if (e.kind == "linear") {
-    if (e.weights.length() != 1 || e.intercepts.length() != 1 || e.classes.length() != 0 || e.nodes.length() != 0 || e.trees.length() != 0) { return "artifact: invalid linear dimensions"; }
-    return FiniteMatrixParams(e.weights, e.intercepts, n);
+    if (!(st is LinearState)) { return "artifact: estimator kind/state mismatch"; }
+    if (st.weights.length() != 1 || st.intercepts.length() != 1) { return "artifact: invalid linear dimensions"; }
+    return FiniteMatrixParams(st.weights, st.intercepts, n);
   }
   if (e.kind == "logistic_binary") {
-    if (e.classes.length() != 2 || !SortedUniqueClasses(e.classes) || e.weights.length() != 1 || e.intercepts.length() != 1 || e.nodes.length() != 0 || e.trees.length() != 0) { return "artifact: invalid binary dimensions"; }
-    return FiniteMatrixParams(e.weights, e.intercepts, n);
+    if (!(st is LogisticState)) { return "artifact: estimator kind/state mismatch"; }
+    if (st.classes.length() != 2 || !SortedUniqueClasses(st.classes) || st.weights.length() != 1 || st.intercepts.length() != 1) { return "artifact: invalid binary dimensions"; }
+    return FiniteMatrixParams(st.weights, st.intercepts, n);
   }
   if (e.kind == "logistic_multinomial") {
-    if (!SortedUniqueClassesMin(e.classes, 3) || e.weights.length() != e.classes.length() || e.intercepts.length() != e.classes.length() || e.nodes.length() != 0 || e.trees.length() != 0) { return "artifact: invalid multinomial dimensions"; }
-    return FiniteMatrixParams(e.weights, e.intercepts, n);
+    if (!(st is LogisticState)) { return "artifact: estimator kind/state mismatch"; }
+    if (!SortedUniqueClassesMin(st.classes, 3) || st.weights.length() != st.classes.length() || st.intercepts.length() != st.classes.length()) { return "artifact: invalid multinomial dimensions"; }
+    return FiniteMatrixParams(st.weights, st.intercepts, n);
   }
   if (e.kind == "decision_tree_classifier") {
-    if (e.weights.length() != 0 || e.intercepts.length() != 0 || e.trees.length() != 0) { return "artifact: invalid tree dimensions"; }
-    return TreeStateError(TreeClassifierState { n_features: n, classes: e.classes, nodes: e.nodes });
+    if (!(st is TreeState)) { return "artifact: estimator kind/state mismatch"; }
+    return TreeStateError(TreeClassifierState { n_features: n, classes: st.classes, nodes: st.nodes });
   }
   if (e.kind == "random_forest_classifier") {
-    if (e.weights.length() != 0 || e.intercepts.length() != 0 || e.nodes.length() != 0) { return "artifact: invalid forest dimensions"; }
-    return ForestStateError(ForestClassifierState { n_features: n, classes: e.classes, trees: e.trees });
+    if (!(st is ForestState)) { return "artifact: estimator kind/state mismatch"; }
+    return ForestStateError(ForestClassifierState { n_features: n, classes: st.classes, trees: st.trees });
   }
   "artifact: unsupported estimator"
 }
 
 
-function BranchStepsError(steps: PipelineStep[], n_in: int, kinds: ColumnKind[]) -> string {
+function BranchStepsError(steps: AtomicStep[], n_in: int, kinds: ColumnKind[]) -> string {
   let expected = n_in;
   let sub_kinds = kinds;
   for (let k = 0; k < steps.length(); k += 1) {
     let s = steps[k];
-    if (s.kind == "column_transformer") { return "artifact: nested column transformer"; }
-    let err = PipelineStepError(s, expected, sub_kinds);
+    if (s.state is ColumnTransformerStep) { return "artifact: nested column transformer"; }
+    if (s.n_features_in != expected) { return "artifact: step input dimension mismatch"; }
+    let err = StepError(s.kind, s.n_features_in, s.n_features_out, s.state, sub_kinds);
     if (err != "") { return err; }
     expected = s.n_features_out;
     if (s.kind == "one_hot_encoder") {
@@ -50,9 +58,16 @@ function BranchStepsError(steps: PipelineStep[], n_in: int, kinds: ColumnKind[])
 
 function PipelineStepError(s: PipelineStep, n_in: int, kinds: ColumnKind[]) -> string {
   if (s.n_features_in != n_in) { return "artifact: step input dimension mismatch"; }
-  if (s.kind == "simple_imputer") {
-    let imp = s.imputer;
-    if (imp == null || s.scaler != null || s.one_hot != null || s.column_transformer != null) { return "artifact: malformed simple_imputer step"; }
+  StepError(s.kind, s.n_features_in, s.n_features_out, s.state, kinds)
+}
+
+
+// Kind resolution + kind/state agreement + per-kind fitted-state validation.
+
+function StepError(kind: string, n_in: int, n_out: int, state: StepState, kinds: ColumnKind[]) -> string {
+  if (kind == "simple_imputer") {
+    if (!(state is SimpleImputerStep)) { return "artifact: step kind/state mismatch"; }
+    let imp = state;
     if (imp.strategy != "mean" && imp.strategy != "median" && imp.strategy != "most_frequent" && imp.strategy != "constant") { return "artifact: unsupported imputer strategy"; }
     if (imp.value_kind == "numeric") {
       if (imp.statistics.length() != n_in || imp.fill_strings.length() != 0) { return "artifact: invalid imputer dimensions"; }
@@ -70,12 +85,12 @@ function PipelineStepError(s: PipelineStep, n_in: int, kinds: ColumnKind[]) -> s
     } else {
       return "artifact: unsupported imputer value kind";
     }
-    if (s.n_features_out != n_in) { return "artifact: imputer must preserve feature count"; }
+    if (n_out != n_in) { return "artifact: imputer must preserve feature count"; }
     return "";
   }
-  if (s.kind == "one_hot_encoder") {
-    let ohe = s.one_hot;
-    if (ohe == null || s.imputer != null || s.scaler != null || s.column_transformer != null) { return "artifact: malformed one_hot_encoder step"; }
+  if (kind == "one_hot_encoder") {
+    if (!(state is OneHotEncoderStep)) { return "artifact: step kind/state mismatch"; }
+    let ohe = state;
     if (ohe.columns.length() != n_in) { return "artifact: invalid one-hot dimensions"; }
     if (ohe.handle_unknown != "error" && ohe.handle_unknown != "ignore") { return "artifact: unsupported one-hot handle_unknown"; }
     if (ohe.drop != null && ohe.drop != "first" && ohe.drop != "if_binary") { return "artifact: unsupported one-hot drop"; }
@@ -90,12 +105,12 @@ function PipelineStepError(s: PipelineStep, n_in: int, kinds: ColumnKind[]) -> s
     // Individual blocks may be zero-width (dropped singleton category), but
     // the total encoder output must keep at least one column.
     if (out < 1) { return "artifact: one-hot output has zero width"; }
-    if (s.n_features_out != out) { return "artifact: one-hot output dimension mismatch"; }
+    if (n_out != out) { return "artifact: one-hot output dimension mismatch"; }
     return "";
   }
-  if (s.kind == "column_transformer") {
-    let ct = s.column_transformer;
-    if (ct == null || s.imputer != null || s.scaler != null || s.one_hot != null) { return "artifact: malformed column_transformer step"; }
+  if (kind == "column_transformer") {
+    if (!(state is ColumnTransformerStep)) { return "artifact: step kind/state mismatch"; }
+    let ct = state;
     if (ct.remainder != "drop" && ct.remainder != "passthrough") { return "artifact: unsupported column transformer remainder"; }
     let used: bool[] = [];
     for (let j = 0; j < n_in; j += 1) { used.push(false); }
@@ -142,18 +157,18 @@ function PipelineStepError(s: PipelineStep, n_in: int, kinds: ColumnKind[]) -> s
       if (ct.remainder == "passthrough" && kinds[complement[c]] != ColumnKind.Numeric) { return "artifact: passthrough remainder on categorical input"; }
     }
     if (ct.remainder == "passthrough") { out = out + ct.remainder_columns.length(); }
-    if (s.n_features_out != out) { return "artifact: column transformer output dimension mismatch"; }
+    if (n_out != out) { return "artifact: column transformer output dimension mismatch"; }
     return "";
   }
-  if (s.kind == "standard_scaler") {
-    let sc = s.scaler;
-    if (sc == null || s.imputer != null || s.one_hot != null || s.column_transformer != null) { return "artifact: malformed standard_scaler step"; }
+  if (kind == "standard_scaler") {
+    if (!(state is ScalerStep)) { return "artifact: step kind/state mismatch"; }
+    let sc = state;
     if (sc.means.length() != n_in || sc.scales.length() != n_in) { return "artifact: invalid scaler dimensions"; }
     for (let j = 0; j < n_in; j += 1) {
       if (!ScalerParamValid(sc.means[j], sc.scales[j])) { return "artifact: invalid scaler parameters"; }
       if (kinds[j] != ColumnKind.Numeric) { return "artifact: scaler on categorical input"; }
     }
-    if (s.n_features_out != n_in) { return "artifact: scaler must preserve feature count"; }
+    if (n_out != n_in) { return "artifact: scaler must preserve feature count"; }
     return "";
   }
   "artifact: unsupported pipeline step kind"
@@ -161,7 +176,6 @@ function PipelineStepError(s: PipelineStep, n_in: int, kinds: ColumnKind[]) -> s
 
 
 function PipelineArtifactError(a: FittedPipelineArtifact) -> string {
-  if (a.schema_version != 3) { return "artifact: unsupported pipeline schema version"; }
   let err = ProvenanceError(a.source, a.source_version, a.model_id);
   if (err != "") { return err; }
   let n = a.features.length();
@@ -183,8 +197,6 @@ function PipelineArtifactError(a: FittedPipelineArtifact) -> string {
     expected = s.n_features_out;
     if (s.kind == "one_hot_encoder" || s.kind == "column_transformer") {
       kinds = NumericColumnKinds(expected);
-    } else if (s.kind != "simple_imputer" && s.kind != "standard_scaler") {
-      return "artifact: unsupported pipeline step kind";
     }
     // simple_imputer and standard_scaler preserve the column kinds.
   }
@@ -193,4 +205,16 @@ function PipelineArtifactError(a: FittedPipelineArtifact) -> string {
     if (kinds[j] != ColumnKind.Numeric) { return "artifact: terminal estimator input is not numeric"; }
   }
   PipelineEstimatorError(a.estimator, expected)
+}
+
+
+// Full static load check on the raw wire JSON: strict field sets, typed decode
+// and semantic validation. "" means the artifact loads.
+
+function ArtifactLoadError(raw: string) -> string {
+  let wire = ArtifactWireError(raw);
+  if (wire != "") { return wire; }
+  let a = baml.json.decode<FittedPipelineArtifact>(raw) catch_all (e) { _ => null };
+  if (a == null) { return "artifact: malformed artifact JSON"; }
+  PipelineArtifactError(a)
 }

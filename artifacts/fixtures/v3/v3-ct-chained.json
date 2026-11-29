@@ -1,5 +1,4 @@
 {
-  "schema_version": 3,
   "source": "scikit-learn",
   "source_version": "1.8.0",
   "features": [
@@ -17,7 +16,7 @@
       "kind": "column_transformer",
       "n_features_in": 3,
       "n_features_out": 6,
-      "column_transformer": {
+      "state": {
         "branches": [
           {
             "name": "cat",
@@ -30,7 +29,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "imputer": {
+                "state": {
                   "strategy": "most_frequent",
                   "value_kind": "string",
                   "statistics": [],
@@ -43,7 +42,7 @@
                 "kind": "one_hot_encoder",
                 "n_features_in": 1,
                 "n_features_out": 4,
-                "one_hot": {
+                "state": {
                   "columns": [
                     {
                       "kind": "string",
@@ -74,7 +73,7 @@
       "kind": "column_transformer",
       "n_features_in": 6,
       "n_features_out": 1,
-      "column_transformer": {
+      "state": {
         "branches": [
           {
             "name": "scaled_age",
@@ -87,7 +86,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "imputer": {
+                "state": {
                   "strategy": "mean",
                   "value_kind": "numeric",
                   "statistics": [
@@ -100,7 +99,7 @@
                 "kind": "standard_scaler",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "scaler": {
+                "state": {
                   "means": [
                     40.49302219131267
                   ],
@@ -126,20 +125,20 @@
   "estimator": {
     "kind": "logistic_binary",
     "n_features_in": 1,
-    "weights": [
-      [
-        0.07039679029309805
+    "state": {
+      "weights": [
+        [
+          0.07039679029309805
+        ]
+      ],
+      "intercepts": [
+        1.6110646741651244
+      ],
+      "classes": [
+        0,
+        1
       ]
-    ],
-    "intercepts": [
-      1.6110646741651244
-    ],
-    "classes": [
-      0,
-      1
-    ],
-    "nodes": [],
-    "trees": []
+    }
   },
-  "model_id": "ea47e96ead9e5382b8ad3164912d435e0c22803b57ad0152fb7645f6e04cb7ff"
+  "model_id": "cac3f3f09835309b1a6f55a286e018662cdc5e191a2f8330aa26c72471a7b3ff"
 }

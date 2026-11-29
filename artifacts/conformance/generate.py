@@ -5,9 +5,13 @@ Writes artifacts/conformance/invalid_mutations.json plus one JSON file per
 mutation under artifacts/conformance/mutations/ and the synthetic canonical
 base under artifacts/conformance/bases/. Mutations are derived from the
 committed sklearn fixtures (and one hand-built synthetic canonical pipeline)
-so every cataloged artifact stays decodable JSON; the static validators and
-the PreparePipelineArtifact loader must reject each one with the cataloged
-message.
+so every cataloged artifact stays decodable JSON; the strict wire check, the
+typed decode and the static validators must reject each one with the
+cataloged message.
+
+Covered negative classes: unexpected/missing wire fields, unsupported kinds,
+kind/state mismatches, invalid fitted state, malformed feature chains and
+nested ColumnTransformers.
 
 Non-finite floats have no JSON form (the BAML JSON decoder rejects NaN and
 out-of-range numbers), so non-finite parameter mutations are exercised
@@ -29,7 +33,6 @@ def synthetic_base() -> dict:
     """Hand-built valid canonical pipeline: numeric branch, categorical branch
     (string imputer + one-hot), passthrough remainder, linear estimator."""
     return {
-        "schema_version": 3,
         "source": "scikit-learn",
         "source_version": "1.8.0",
         "model_id": "conformance-synthetic",
@@ -40,7 +43,7 @@ def synthetic_base() -> dict:
                 "kind": "column_transformer",
                 "n_features_in": 4,
                 "n_features_out": 5,
-                "column_transformer": {
+                "state": {
                     "branches": [
                         {
                             "name": "num",
@@ -51,7 +54,7 @@ def synthetic_base() -> dict:
                                     "kind": "standard_scaler",
                                     "n_features_in": 2,
                                     "n_features_out": 2,
-                                    "scaler": {"means": [0.0, 0.0], "scales": [1.0, 1.0]},
+                                    "state": {"means": [0.0, 0.0], "scales": [1.0, 1.0]},
                                 }
                             ],
                         },
@@ -64,7 +67,7 @@ def synthetic_base() -> dict:
                                     "kind": "simple_imputer",
                                     "n_features_in": 1,
                                     "n_features_out": 1,
-                                    "imputer": {
+                                    "state": {
                                         "strategy": "most_frequent",
                                         "value_kind": "string",
                                         "statistics": [],
@@ -75,7 +78,7 @@ def synthetic_base() -> dict:
                                     "kind": "one_hot_encoder",
                                     "n_features_in": 1,
                                     "n_features_out": 2,
-                                    "one_hot": {
+                                    "state": {
                                         "columns": [{"kind": "string", "strings": ["x", "y"], "ints": []}],
                                         "handle_unknown": "error",
                                         "drop": None,
@@ -92,11 +95,7 @@ def synthetic_base() -> dict:
         "estimator": {
             "kind": "linear",
             "n_features_in": 5,
-            "weights": [[1.0, 0.0, 0.0, 1.0, 2.0]],
-            "intercepts": [0.5],
-            "classes": [],
-            "nodes": [],
-            "trees": [],
+            "state": {"weights": [[1.0, 0.0, 0.0, 1.0, 2.0]], "intercepts": [0.5]},
         },
     }
 
@@ -107,6 +106,7 @@ def load_fixture(rel: str) -> dict:
 
 BASES = [
     {"id": "hetero-logreg", "file": "../fixtures/v3/v3-ct-hetero-logreg.json"},
+    {"id": "forest", "file": "../fixtures/v3/v3-forest-impute-scale.json"},
     {"id": "synthetic", "file": "bases/synthetic.json"},
 ]
 
@@ -120,9 +120,25 @@ def mut(id, base, fn, expect):
     )
 
 
-def v3_mutations():
+def mutations():
     syn = "synthetic"
-    mut("unsupported-schema-version", syn, lambda d: d.update(schema_version=2), "artifact: unsupported pipeline schema version")
+    mut("unexpected-envelope-field", syn, lambda d: d.update(schema_version=3), "artifact: unexpected field 'schema_version' in artifact")
+
+    def bogus_state_field(d):
+        d["steps"][0]["state"]["branches"][0]["steps"][0]["state"]["bogus"] = 1
+
+    mut("unexpected-state-field", syn, bogus_state_field, "artifact: unexpected field 'bogus' in scaler state")
+    mut("missing-estimator-state", syn, lambda d: d["estimator"].pop("state"), "artifact: missing field 'state' in estimator")
+
+    def null_field_from_other_state(d):
+        d["estimator"]["state"]["classes"] = None
+
+    mut("state-unexpected-null-field", syn, null_field_from_other_state, "artifact: estimator kind/state mismatch")
+
+    def missing_nullable_field(d):
+        d["steps"][0]["state"]["branches"][1]["steps"][1]["state"].pop("drop")
+
+    mut("state-missing-nullable-field", syn, missing_nullable_field, "artifact: missing field 'drop' in one-hot state")
     mut("bad-provenance", syn, lambda d: d.update(source="xgboost"), "artifact: invalid provenance")
     mut("empty-feature-list", syn, lambda d: d.update(features=[]), "artifact: empty feature list")
     mut("duplicate-feature-name", syn, lambda d: d["features"].__setitem__(1, d["features"][0]), "artifact: duplicate feature name")
@@ -131,8 +147,27 @@ def v3_mutations():
     mut("step-input-dimension-mismatch", syn, lambda d: d["steps"][0].update(n_features_in=3), "artifact: step input dimension mismatch")
     mut("unsupported-step-kind", syn, lambda d: d["steps"][0].update(kind="mystery"), "artifact: unsupported pipeline step kind")
 
+    def step_kind_state_mismatch(d):
+        d["steps"][0]["kind"] = "standard_scaler"  # payload is still a column transformer state
+
+    mut("step-kind-state-mismatch", syn, step_kind_state_mismatch, "artifact: step kind/state mismatch")
+
+    def estimator_kind_state_mismatch(d):
+        d["estimator"]["kind"] = "linear"
+        d["estimator"]["state"]["classes"] = []  # payload is logistic-shaped
+
+    mut("estimator-kind-state-mismatch", syn, estimator_kind_state_mismatch, "artifact: estimator kind/state mismatch")
+    mut("unsupported-estimator", syn, lambda d: d["estimator"].update(kind="svm"), "artifact: unsupported estimator")
+    mut("estimator-input-dimension-mismatch", syn, lambda d: d["estimator"].update(n_features_in=99), "artifact: estimator input dimension mismatch")
+
+    def invalid_fitted_state(d):
+        d["estimator"]["kind"] = "logistic_multinomial"
+        d["estimator"]["state"] = {"weights": [[1.0] * 5], "intercepts": [0.5], "classes": [0, 1, 2]}
+
+    mut("invalid-fitted-state", syn, invalid_fitted_state, "artifact: invalid multinomial dimensions")
+
     def zero_scale(d):
-        d["steps"][0]["column_transformer"]["branches"][0]["steps"][0]["scaler"]["scales"][0] = 0.0
+        d["steps"][0]["state"]["branches"][0]["steps"][0]["state"]["scales"][0] = 0.0
 
     mut("invalid-scaler-parameters", syn, zero_scale, "artifact: invalid scaler parameters")
 
@@ -142,7 +177,7 @@ def v3_mutations():
                 "kind": "standard_scaler",
                 "n_features_in": 4,
                 "n_features_out": 4,
-                "scaler": {"means": [0.0] * 4, "scales": [1.0] * 4},
+                "state": {"means": [0.0] * 4, "scales": [1.0] * 4},
             }
         ]
         d["estimator"]["n_features_in"] = 4
@@ -150,50 +185,59 @@ def v3_mutations():
     mut("scaler-on-categorical-input", syn, scaler_on_categorical, "artifact: scaler on categorical input")
 
     def remainder_wrong_order(d):
-        d["steps"][0]["column_transformer"]["remainder_columns"] = [2]
+        d["steps"][0]["state"]["remainder_columns"] = [2]
 
     mut("remainder-not-ordered-complement", syn, remainder_wrong_order, "artifact: remainder columns are not the ordered branch complement")
 
     def remainder_wrong_set(d):
-        d["steps"][0]["column_transformer"]["remainder_columns"] = [0, 3]
+        d["steps"][0]["state"]["remainder_columns"] = [0, 3]
 
     mut("remainder-not-complement", syn, remainder_wrong_set, "artifact: remainder columns are not the branch complement")
 
     def terminal_not_numeric(d):
         d["steps"] = []
         d["estimator"]["n_features_in"] = 4
-        d["estimator"]["weights"] = [[1.0, 0.0, 0.0, 1.0]]
+        d["estimator"]["state"]["weights"] = [[1.0, 0.0, 0.0, 1.0]]
 
     mut("terminal-estimator-input-not-numeric", syn, terminal_not_numeric, "artifact: terminal estimator input is not numeric")
 
     def ohe_zero_width(d):
-        ohe = d["steps"][0]["column_transformer"]["branches"][1]["steps"][1]["one_hot"]
+        ohe = d["steps"][0]["state"]["branches"][1]["steps"][1]["state"]
         ohe["columns"][0]["strings"] = ["x"]
         ohe["drop"] = "first"
 
     mut("one-hot-zero-width", syn, ohe_zero_width, "artifact: one-hot output has zero width")
 
-    mut("unsupported-estimator", syn, lambda d: d["estimator"].update(kind="svm"), "artifact: unsupported estimator")
-    mut("estimator-input-dimension-mismatch", syn, lambda d: d["estimator"].update(n_features_in=99), "artifact: estimator input dimension mismatch")
-
     def nested_ct(d):
-        d["steps"][0]["column_transformer"]["branches"][0]["steps"].append(
-            {"kind": "column_transformer", "n_features_in": 2, "n_features_out": 2, "column_transformer": {"branches": [], "remainder": "drop", "remainder_columns": []}}
+        d["steps"][0]["state"]["branches"][0]["steps"].append(
+            {"kind": "column_transformer", "n_features_in": 2, "n_features_out": 2,
+             "state": {"branches": [], "remainder": "drop", "remainder_columns": []}}
         )
 
     mut("nested-column-transformer", syn, nested_ct, "artifact: nested column transformer")
 
     def passthrough_categorical(d):
-        branch = d["steps"][0]["column_transformer"]["branches"][1]
+        branch = d["steps"][0]["state"]["branches"][1]
         branch["mode"] = "passthrough"
         branch["steps"] = []
 
     mut("passthrough-branch-on-categorical", syn, passthrough_categorical, "artifact: passthrough branch on categorical input")
     mut("real-fixture-bad-provenance", "hetero-logreg", lambda d: d.update(source="other"), "artifact: invalid provenance")
 
+    # Nested strictness must reject unknown fields at every forest level.
+    def forest_node_bogus(d):
+        d["estimator"]["state"]["trees"][0]["nodes"][0]["bogus"] = 1
+
+    mut("forest-node-unexpected-field", "forest", forest_node_bogus, "artifact: unexpected field 'bogus' in tree node")
+
+    def forest_tree_bogus(d):
+        d["estimator"]["state"]["trees"][0]["bogus"] = 1
+
+    mut("forest-tree-unexpected-field", "forest", forest_tree_bogus, "artifact: unexpected field 'bogus' in forest tree")
+
 
 def main():
-    v3_mutations()
+    mutations()
     bases = {b["id"]: (synthetic_base() if b["id"] == "synthetic" else load_fixture(b["file"].replace("../fixtures/", ""))) for b in BASES}
 
     (OUT / "bases").mkdir(parents=True, exist_ok=True)

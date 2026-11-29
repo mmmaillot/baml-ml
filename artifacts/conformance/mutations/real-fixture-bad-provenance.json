@@ -1,5 +1,4 @@
 {
-  "schema_version": 3,
   "source": "other",
   "source_version": "1.8.0",
   "features": [
@@ -17,7 +16,7 @@
       "kind": "column_transformer",
       "n_features_in": 3,
       "n_features_out": 6,
-      "column_transformer": {
+      "state": {
         "branches": [
           {
             "name": "num",
@@ -31,7 +30,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 2,
                 "n_features_out": 2,
-                "imputer": {
+                "state": {
                   "strategy": "mean",
                   "value_kind": "numeric",
                   "statistics": [
@@ -45,7 +44,7 @@
                 "kind": "standard_scaler",
                 "n_features_in": 2,
                 "n_features_out": 2,
-                "scaler": {
+                "state": {
                   "means": [
                     40.49302219131267,
                     56988.22397377852
@@ -69,7 +68,7 @@
                 "kind": "simple_imputer",
                 "n_features_in": 1,
                 "n_features_out": 1,
-                "imputer": {
+                "state": {
                   "strategy": "most_frequent",
                   "value_kind": "string",
                   "statistics": [],
@@ -82,7 +81,7 @@
                 "kind": "one_hot_encoder",
                 "n_features_in": 1,
                 "n_features_out": 4,
-                "one_hot": {
+                "state": {
                   "columns": [
                     {
                       "kind": "string",
@@ -110,25 +109,25 @@
   "estimator": {
     "kind": "logistic_binary",
     "n_features_in": 6,
-    "weights": [
-      [
-        0.3897284668638389,
-        1.5050366379484612,
-        0.141717275254794,
-        -0.8227183467540933,
-        0.048577640388038114,
-        0.6326073106766251
+    "state": {
+      "weights": [
+        [
+          0.3897284668638389,
+          1.5050366379484612,
+          0.141717275254794,
+          -0.8227183467540933,
+          0.048577640388038114,
+          0.6326073106766251
+        ]
+      ],
+      "intercepts": [
+        2.3419823374846525
+      ],
+      "classes": [
+        0,
+        1
       ]
-    ],
-    "intercepts": [
-      2.3419823374846525
-    ],
-    "classes": [
-      0,
-      1
-    ],
-    "nodes": [],
-    "trees": []
+    }
   },
-  "model_id": "9513e2b9ea6e8400fc5b138c9a36fe7bb81e30a170aeb83ac78c61ae423b2d18"
+  "model_id": "c4fa8f2ba4910974317783901d29928b773e2058c094ff549a029462cc4943dc"
 }

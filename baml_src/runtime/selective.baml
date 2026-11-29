@@ -12,7 +12,6 @@ function SelectiveContext(
     let with_model = opts.context(metadata = {
         "baml_ml.contract_version": 1,
         "baml_ml.model_id": model.model_id,
-        "baml_ml.schema_version": model.schema_version,
         "baml_ml.source_version": model.source_version,
     });
     if (role == "") {

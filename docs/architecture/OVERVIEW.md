@@ -55,9 +55,11 @@ runs inside the BAML runtime.
   conformance catalog `artifacts/conformance/invalid_mutations.json`).
 - **No version suffixes in code names**: `_v<digit>` is banned in `baml_src/`
   file names and in `artifacts/baml_ml_export/` module names
-  (`check_architecture.py`). `schema_version` is wire-level JSON data only;
-  versionless canonical APIs (`export_artifact`, `ExecutableModel`, …) are the
-  norm.
+  (`check_architecture.py`). The fitted artifact is versionless with typed
+  `kind` + `state` operators; `schema_version` survives only as the
+  `BatchOutput`/`ShadowOutput` wire field (`= 1`), never in module, type or
+  file names. Versionless canonical APIs (`export_artifact`, `ExecutableModel`, …)
+  are the norm.
 - **Size and layering limits**: non-test `.baml` files are ≤ 300 lines and sit
   in exactly one declared layer; `tests/` exists only at the top level.
 - **Two-track tabular batches**: `kernels/tabular.baml` carries data as
