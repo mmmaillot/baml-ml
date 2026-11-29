@@ -15,9 +15,20 @@ from the same revision, so artifacts and binaries are regenerated together.
   followed by one supported terminal estimator.
 - Preprocessing: `SimpleImputer` (numeric `mean`/`median`/`most_frequent`/`constant`
   on finite float64 statistics, or categorical `most_frequent`/`constant` string
-  fills), dense `StandardScaler`, dense `OneHotEncoder` (string or signed-integer
-  categories, `handle_unknown` `error`/`ignore`, `drop` `null`/`first`/`if_binary`)
-  and `ColumnTransformer` (named branches over explicit column indices with
+  fills), numeric affine scalers — `StandardScaler` (with `with_mean`/`with_std`
+  flags kept explicit in the wire state; an omitted mean/scale normalizes to
+  `0.0`/`1.0`, and `Adaptive` `extreme_zscore` aggregates only
+  `with_mean && with_std` scalers), `MinMaxScaler` (exact `x * scale_ + min_`,
+  optional `clip` bounded by `feature_range`), `RobustScaler`
+  (`with_centering`/`with_scaling` flags), `MaxAbsScaler` (`x / max_abs_`) —
+  all rejecting categorical input and nonpositive/non-finite scales — dense
+  `OneHotEncoder` (string or signed-integer
+  categories, `handle_unknown` `error`/`ignore`, `drop` `null`/`first`/`if_binary`),
+  column-mask selectors `VarianceThreshold`/`SelectKBest` exported as a single
+  `column_selector` operator (`state: { indices }`, strictly ascending,
+  in-bounds, non-empty; works on both batch tracks and inside transformer
+  branches, and propagates the selected column kinds), and `ColumnTransformer`
+  (named branches over explicit column indices with
   `drop`/`passthrough`/sub-pipelines or a bare supported preprocessor, resolved
   `remainder`; sparse outputs, `transformer_weights`, nested transformers and
   callable selectors are rejected).
@@ -45,7 +56,8 @@ ordered feature names, per-column `input_kinds` (`numeric`|`categorical`), an
 ordered `steps` list and one terminal `estimator`. Every step and the estimator
 is a typed operator: a `kind` tag, explicit `n_features_in`/`n_features_out`, and
 an operation-specific `state` payload (`SimpleImputerStep`/`ScalerStep`/
-`OneHotEncoderStep`/`ColumnTransformerStep` for steps; `LinearState`/
+`MinMaxScalerStep`/`RobustScalerStep`/`MaxAbsScalerStep`/`OneHotEncoderStep`/
+`ColumnSelectorStep`/`ColumnTransformerStep` for steps; `LinearState`/
 `LogisticState`/`TreeState`/`ForestState` for the estimator) instead of
 optional-field bags. Wire field sets are exact: unknown or missing fields,
 unknown kinds and `kind`/`state` mismatches are rejected at load. Column

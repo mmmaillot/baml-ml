@@ -56,6 +56,38 @@ function ObservedScaleStep(batch: TabularBatch, state: TracePrivate<ScalerStep>)
 
 
 // @contract(btel-v1)
+function ObservedMinMaxScaleStep(batch: TabularBatch, state: TracePrivate<MinMaxScalerStep>) -> TabularBatch throws InferenceFailure {
+  let r = MinMaxStepCore(batch, state.value);
+  if (!r.ok) { throw InferenceFailure { stage: "min_max_scaling", message: r.error }; }
+  r.batch
+}
+
+
+// @contract(btel-v1)
+function ObservedRobustScaleStep(batch: TabularBatch, state: TracePrivate<RobustScalerStep>) -> TabularBatch throws InferenceFailure {
+  let r = RobustStepCore(batch, state.value);
+  if (!r.ok) { throw InferenceFailure { stage: "robust_scaling", message: r.error }; }
+  r.batch
+}
+
+
+// @contract(btel-v1)
+function ObservedMaxAbsScaleStep(batch: TabularBatch, state: TracePrivate<MaxAbsScalerStep>) -> TabularBatch throws InferenceFailure {
+  let r = MaxAbsStepCore(batch, state.value);
+  if (!r.ok) { throw InferenceFailure { stage: "max_abs_scaling", message: r.error }; }
+  r.batch
+}
+
+
+// @contract(btel-v1)
+function ObservedColumnSelectStep(batch: TabularBatch, state: TracePrivate<ColumnSelectorStep>, n_in: int) -> TabularBatch throws InferenceFailure {
+  let r = ColumnSelectStepCore(batch, state.value, n_in);
+  if (!r.ok) { throw InferenceFailure { stage: "column_selection", message: r.error }; }
+  r.batch
+}
+
+
+// @contract(btel-v1)
 function ObservedOneHotEncode(batch: TabularBatch, state: TracePrivate<OneHotEncoderStep>) -> TabularBatch throws InferenceFailure {
   let r = OneHotStepCore(batch, state.value);
   if (!r.ok) { throw InferenceFailure { stage: "one_hot_encoding", message: r.error }; }
@@ -73,9 +105,22 @@ function RunOneStepState(cur: TabularBatch, kind: string, n_in: int, n_out: int,
   if (state is ScalerStep) {
     let out = ObservedScaleStep(cur, TracePrivate<ScalerStep> { value: state }, $trace = StepOptions(opts, index, kind));
     // Scaler output is dense: aggregate z-scores without unboxing cells, but
-    // only when row signals are actually collected.
-    if (exec.collect) { MergeScalerAbsMax(exec, BatchDense(out)); }
+    // only for centered+scaled StandardScaler (with_mean && with_std) and only
+    // when row signals are actually collected.
+    if (exec.collect && state.with_mean && state.with_std) { MergeScalerAbsMax(exec, BatchDense(out)); }
     return out;
+  }
+  if (state is MinMaxScalerStep) {
+    return ObservedMinMaxScaleStep(cur, TracePrivate<MinMaxScalerStep> { value: state }, $trace = StepOptions(opts, index, kind));
+  }
+  if (state is RobustScalerStep) {
+    return ObservedRobustScaleStep(cur, TracePrivate<RobustScalerStep> { value: state }, $trace = StepOptions(opts, index, kind));
+  }
+  if (state is MaxAbsScalerStep) {
+    return ObservedMaxAbsScaleStep(cur, TracePrivate<MaxAbsScalerStep> { value: state }, $trace = StepOptions(opts, index, kind));
+  }
+  if (state is ColumnSelectorStep) {
+    return ObservedColumnSelectStep(cur, TracePrivate<ColumnSelectorStep> { value: state }, n_in, $trace = StepOptions(opts, index, kind));
   }
   if (state is OneHotEncoderStep) {
     return ObservedOneHotEncode(cur, TracePrivate<OneHotEncoderStep> { value: state }, $trace = StepOptions(opts, index, kind));

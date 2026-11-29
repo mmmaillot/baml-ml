@@ -88,3 +88,40 @@ test "v3_ohe_ignore_matches_oracle_and_modes_agree" {
   }
 }
 
+
+test "v3_affine_scalers_and_selector_reject_malformed_state" {
+  let base = CategoricalFixture("v3-minmax-scaler-logreg");
+  assert.equal(PipelineArtifactError(DecodePipelineArtifact(base)), "");
+  let a = DecodePipelineArtifact(base);
+  let mm = a.steps[1].state;
+  if (mm is MinMaxScalerStep) { mm.scales[0] = 0.0; }
+  assert.is_true(PipelineArtifactError(a) != "");
+  a = DecodePipelineArtifact(base);
+  let mm2 = a.steps[1].state;
+  if (mm2 is MinMaxScalerStep) { mm2.clip_low = 5.0; mm2.clip_high = 1.0; }
+  assert.is_true(PipelineArtifactError(a) != "");
+  a = DecodePipelineArtifact(base);
+  a.steps[1].kind = "column_selector"; // payload is still a min-max scaler
+  assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
+  let rb = CategoricalFixture("v3-robust-scaler-logreg");
+  let r = DecodePipelineArtifact(rb);
+  let rs = r.steps[1].state;
+  if (rs is RobustScalerStep) { rs.scales[2] = -1.0; }
+  assert.is_true(PipelineArtifactError(r) != "");
+  let sel = CategoricalFixture("v3-variance-selector-logreg");
+  let s = DecodePipelineArtifact(sel);
+  let ss = s.steps[1].state;
+  if (ss is ColumnSelectorStep) { ss.indices = [3, 1]; }
+  assert.is_true(PipelineArtifactError(s) != "");
+  s = DecodePipelineArtifact(sel);
+  let ss2 = s.steps[1].state;
+  if (ss2 is ColumnSelectorStep) { ss2.indices = []; }
+  assert.is_true(PipelineArtifactError(s) != "");
+  s = DecodePipelineArtifact(sel);
+  s.steps[1].n_features_out = 9;
+  assert.is_true(PipelineArtifactError(s) != "");
+  s = DecodePipelineArtifact(sel);
+  let ss3 = s.steps[1].state;
+  if (ss3 is ColumnSelectorStep) { ss3.indices = [0, 7]; }
+  assert.is_true(PipelineArtifactError(s) != "");
+}

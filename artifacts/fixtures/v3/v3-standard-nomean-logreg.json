@@ -1,0 +1,92 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "sepal length (cm)",
+    "sepal width (cm)",
+    "petal length (cm)",
+    "petal width (cm)"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric"
+  ],
+  "steps": [
+    {
+      "kind": "simple_imputer",
+      "n_features_in": 4,
+      "n_features_out": 4,
+      "state": {
+        "strategy": "mean",
+        "value_kind": "numeric",
+        "statistics": [
+          5.8516778523489945,
+          3.057333333333334,
+          3.7738255033557073,
+          1.199333333333334
+        ],
+        "fill_strings": []
+      }
+    },
+    {
+      "kind": "standard_scaler",
+      "n_features_in": 4,
+      "n_features_out": 4,
+      "state": {
+        "means": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scales": [
+          0.8189915772335015,
+          0.43441096773549437,
+          1.7487670312977408,
+          0.7596926279021594
+        ],
+        "with_mean": false,
+        "with_std": true
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "logistic_multinomial",
+    "n_features_in": 4,
+    "state": {
+      "weights": [
+        [
+          -0.9783266172043258,
+          1.1761452287485197,
+          -1.9118260700875136,
+          -1.9133382010299518
+        ],
+        [
+          0.5354071267800213,
+          -0.37070094455231334,
+          -0.3816716702407861,
+          -0.7542787602789567
+        ],
+        [
+          0.4429194904242972,
+          -0.8054442841961954,
+          2.2934977403282604,
+          2.6676169613088763
+        ]
+      ],
+      "intercepts": [
+        5.708995966187197,
+        2.8333320920560454,
+        -8.54232805824438
+      ],
+      "classes": [
+        0,
+        1,
+        2
+      ]
+    }
+  },
+  "model_id": "544544b5afd37fde3ea668f2e85d0899b3ccc3e4043c168e4e73516ae69241ba"
+}

@@ -46,7 +46,9 @@
           0.43441096773549437,
           1.7487670312977408,
           0.7596926279021594
-        ]
+        ],
+        "with_mean": true,
+        "with_std": true
       }
     }
   ],
@@ -879,5 +881,5 @@
       ]
     }
   },
-  "model_id": "b77b3592ef5e7e03ac46b1b1bd94c3f836dcb8e8fe58cdfd4feb7427073926ef"
+  "model_id": "acd0c3badd94d9036ca6e71fb1000eb2f64e8d3eb2ee8dfb11009bb7f91fbc30"
 }

@@ -111,6 +111,56 @@
       "expect_error_contains": "artifact: scaler on categorical input"
     },
     {
+      "id": "minmax-nonpositive-scale",
+      "file": "mutations/minmax-nonpositive-scale.json",
+      "expect_error_contains": "artifact: invalid scaler parameters"
+    },
+    {
+      "id": "minmax-clip-inverted",
+      "file": "mutations/minmax-clip-inverted.json",
+      "expect_error_contains": "artifact: invalid scaler clip range"
+    },
+    {
+      "id": "robust-nonpositive-scale",
+      "file": "mutations/robust-nonpositive-scale.json",
+      "expect_error_contains": "artifact: invalid scaler parameters"
+    },
+    {
+      "id": "maxabs-nonpositive-scale",
+      "file": "mutations/maxabs-nonpositive-scale.json",
+      "expect_error_contains": "artifact: invalid scaler parameters"
+    },
+    {
+      "id": "affine-scaler-on-categorical-input",
+      "file": "mutations/affine-scaler-on-categorical-input.json",
+      "expect_error_contains": "artifact: scaler on categorical input"
+    },
+    {
+      "id": "selector-out-of-bounds",
+      "file": "mutations/selector-out-of-bounds.json",
+      "expect_error_contains": "artifact: invalid selector indices"
+    },
+    {
+      "id": "selector-unsorted",
+      "file": "mutations/selector-unsorted.json",
+      "expect_error_contains": "artifact: invalid selector indices"
+    },
+    {
+      "id": "selector-empty",
+      "file": "mutations/selector-empty.json",
+      "expect_error_contains": "artifact: empty column selection"
+    },
+    {
+      "id": "selector-output-mismatch",
+      "file": "mutations/selector-output-mismatch.json",
+      "expect_error_contains": "artifact: selector output dimension mismatch"
+    },
+    {
+      "id": "selector-kind-state-mismatch",
+      "file": "mutations/selector-kind-state-mismatch.json",
+      "expect_error_contains": "artifact: step kind/state mismatch"
+    },
+    {
       "id": "remainder-not-ordered-complement",
       "file": "mutations/remainder-not-ordered-complement.json",
       "expect_error_contains": "artifact: remainder columns are not the ordered branch complement"

@@ -135,7 +135,7 @@ def canonical_artifact(kind, weights, intercepts, classes, model_id, nodes=None)
              "state": {"strategy": "mean", "value_kind": "numeric",
                        "statistics": [0.0], "fill_strings": []}},
             {"kind": "standard_scaler", "n_features_in": 1, "n_features_out": 1,
-             "state": {"means": [0.0], "scales": [1.0]}},
+             "state": {"means": [0.0], "scales": [1.0], "with_mean": True, "with_std": True}},
         ],
         "estimator": {"kind": kind, "n_features_in": 1, "state": state},
     }

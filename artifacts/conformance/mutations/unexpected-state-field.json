@@ -42,6 +42,8 @@
                     1.0,
                     1.0
                   ],
+                  "with_mean": true,
+                  "with_std": true,
                   "bogus": 1
                 }
               }

@@ -62,7 +62,14 @@ one-hot/column-transformer outputs, `min_frequency`/`max_categories`/
 other than `null`/`first`/`if_binary`, `transformer_weights`, nested column
 transformers, callable/regex column selectors, arbitrary
 `FunctionTransformer` branches, multi-output forests, non-integer classes,
-OvR/liblinear logistic, and any dimension-chain mismatch. Column-transformer
+OvR/liblinear logistic, scalers on categorical input, nonpositive/non-finite
+affine scales, invalid `feature_range`/clip bounds, selector indices that are
+empty/unsorted/out-of-bounds, and any dimension-chain mismatch. `StandardScaler`
+`with_mean`/`with_std` and `RobustScaler` `with_centering`/`with_scaling` are
+supported with explicit wire flags; `Adaptive` `extreme_zscore` aggregates only
+centered+scaled `StandardScaler` outputs (`with_mean && with_std`). Supported
+column masks are `VarianceThreshold`/`SelectKBest`, exported as one
+`column_selector` operator with strictly ascending in-bounds indices. Column-transformer
 rules enforced identically at export and load: `remainder_columns` must be
 exactly the ordered ascending complement of the branch columns, branch modes
 are read from the original `transformers` configuration (a fitted explicit

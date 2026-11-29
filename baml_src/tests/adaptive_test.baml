@@ -234,3 +234,37 @@ test "adaptive_policy_rejected_before_decoding_model_or_batch" {
     assert.equal(invalid, null)
 }
 
+
+test "zscore_signal_scoped_to_centered_scaled_standard_scaler" {
+    let mk = (with_mean: bool, with_std: bool) -> ExecutableModel {
+        let a = FittedPipelineArtifact {
+            source: "scikit-learn",
+            source_version: "1.8.0",
+            model_id: "zscore-test",
+            features: ["x"],
+            input_kinds: [],
+            steps: [PipelineStep {
+                kind: "standard_scaler",
+                n_features_in: 1,
+                n_features_out: 1,
+                state: ScalerStep { means: [0.0], scales: [1.0], with_mean: with_mean, with_std: with_std },
+            }],
+            estimator: PipelineEstimator {
+                kind: "linear",
+                n_features_in: 1,
+                state: LinearState { weights: [[1.0]], intercepts: [0.0] },
+            },
+        };
+        ExecutablePipeline(a)
+    };
+    let s1: AdaptiveRowSignals[] = [];
+    mk(true, true).run(NumericExecutionInput { rows: [[1e6]] }, Operation.Predict, ObservationMode.Timing, signals = s1);
+    assert.equal(s1.length(), 1);
+    assert.equal(s1[0].max_abs_z, 1e6);
+    let s2: AdaptiveRowSignals[] = [];
+    mk(true, false).run(NumericExecutionInput { rows: [[1e6]] }, Operation.Predict, ObservationMode.Timing, signals = s2);
+    assert.equal(s2[0].max_abs_z, 0.0);
+    let s3: AdaptiveRowSignals[] = [];
+    mk(false, true).run(NumericExecutionInput { rows: [[1e6]] }, Operation.Predict, ObservationMode.Timing, signals = s3);
+    assert.equal(s3[0].max_abs_z, 0.0);
+}

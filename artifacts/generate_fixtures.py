@@ -26,7 +26,8 @@ from sklearn.datasets import load_diabetes, load_iris
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler, MaxAbsScaler, OneHotEncoder
+from sklearn.feature_selection import VarianceThreshold, SelectKBest, f_classif
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
@@ -435,6 +436,57 @@ def build_fixtures():
         chained, hetero_features, hetero_kinds,
         {"features": hetero_features, "rows": [[None, None, "paris"], [30.0, 55000.0, None]]},
     )
+
+    # #99: affine scalers (MinMax with clip, Robust with relaxed flags,
+    # MaxAbs, StandardScaler with_mean/with_std=False) and column selectors
+    # (VarianceThreshold, SelectKBest), standalone and inside ColumnTransformer.
+    iris_rows = {"features": IRIS_FEATURES, "rows": [[None, 3.0, 1.3, 0.2], [6.1, 3.0, 4.9, 1.8]]}
+    diab_rows = {"features": DIABETES_FEATURES,
+                 "rows": [[None] + [float(v) for v in xd2[0, 1:]], [float(v) for v in xd2[1]]]}
+    mm_logreg = make_pipeline(SimpleImputer(strategy="mean"), MinMaxScaler(),
+                              LogisticRegression(max_iter=500)).fit(xi, yi)
+    fixtures["v3-minmax-scaler-logreg"] = (mm_logreg, IRIS_FEATURES, None, iris_rows)
+    mm_clip = make_pipeline(SimpleImputer(strategy="mean"),
+                            MinMaxScaler(feature_range=(-1.0, 2.0), clip=True),
+                            LinearRegression()).fit(xd2, yd2)
+    fixtures["v3-minmax-clip-linreg"] = (mm_clip, DIABETES_FEATURES, None, diab_rows)
+    ss_nomean = make_pipeline(SimpleImputer(strategy="mean"), StandardScaler(with_mean=False),
+                              LogisticRegression(max_iter=500)).fit(xi, yi)
+    fixtures["v3-standard-nomean-logreg"] = (ss_nomean, IRIS_FEATURES, None, iris_rows)
+    ss_nostd = make_pipeline(SimpleImputer(strategy="mean"), StandardScaler(with_std=False),
+                             LinearRegression()).fit(xd2, yd2)
+    fixtures["v3-standard-nostd-linreg"] = (ss_nostd, DIABETES_FEATURES, None, diab_rows)
+    rb = make_pipeline(SimpleImputer(strategy="mean"), RobustScaler(),
+                       LogisticRegression(max_iter=500)).fit(xi, yi)
+    fixtures["v3-robust-scaler-logreg"] = (rb, IRIS_FEATURES, None, iris_rows)
+    rb_nc = make_pipeline(SimpleImputer(strategy="mean"),
+                          RobustScaler(with_centering=False, with_scaling=False), MaxAbsScaler(),
+                          LogisticRegression(max_iter=500)).fit(xi, yi)
+    fixtures["v3-robust-nocenter-maxabs-logreg"] = (rb_nc, IRIS_FEATURES, None, iris_rows)
+    vt = make_pipeline(SimpleImputer(strategy="mean"), VarianceThreshold(threshold=0.05),
+                       LogisticRegression(max_iter=500)).fit(xi, yi)
+    fixtures["v3-variance-selector-logreg"] = (vt, IRIS_FEATURES, None, iris_rows)
+    skb = make_pipeline(SimpleImputer(strategy="mean"), SelectKBest(f_classif, k=2),
+                        LogisticRegression(max_iter=500)).fit(xi, yi)
+    fixtures["v3-selectkbest-logreg"] = (skb, IRIS_FEATURES, None, iris_rows)
+    xh99 = xh.copy()
+    xh99[2, 0] = 35.0  # bare MinMaxScaler branch columns must be complete
+    hetero_rows99 = {"features": hetero_features, "rows": [[25.0, 55000.0, "paris"], [30.0, 40000.0, None]]}
+    ct_aff = Pipeline([("ct", ColumnTransformer(
+        [("mm", MinMaxScaler(), [0, 1]),
+         ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"),
+                               OneHotEncoder(sparse_output=False)), [2])],
+        remainder="drop")),
+        ("sel", VarianceThreshold(threshold=0.0)),
+        ("est", LogisticRegression(max_iter=1000))]).fit(xh99, yh)
+    fixtures["v3-ct-minmax-selector-logreg"] = (ct_aff, hetero_features, hetero_kinds, hetero_rows99)
+    ct_sel = Pipeline([("ct", ColumnTransformer(
+        [("sel", make_pipeline(VarianceThreshold(threshold=0.0), StandardScaler()), [0, 1]),
+         ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"),
+                               OneHotEncoder(sparse_output=False)), [2])],
+        remainder="drop")),
+        ("est", LogisticRegression(max_iter=1000))]).fit(xh99, yh)
+    fixtures["v3-ct-branch-selector-logreg"] = (ct_sel, hetero_features, hetero_kinds, hetero_rows99)
     return fixtures
 
 
