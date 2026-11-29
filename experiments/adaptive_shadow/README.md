@@ -20,9 +20,9 @@ A seven-run campaign on Apple M1 Pro is available with its raw samples and SQL r
 its SQL evidence still shows the retired schema 1 & 2 span names
 `ObservedImpute` / `ObservedScale` / `ModelLoaded`; the current harness asserts
 the canonical `ObservedImputeStep` / `ObservedScaleStep` / `PipelineModelLoaded`
-spans). A rerun on the versionless typed-operator contract (#94) is in
-[results/m1-pro-2026-11-28](results/m1-pro-2026-11-28) (no
-`baml_ml.schema_version` metadata remains; the 2026-11-27 evidence still shows
+spans). A Linux x86-64 (Intel Xeon) rerun on the versionless typed-operator contract (#94) is in
+[results/xeon-linux-2026-11-28](results/xeon-linux-2026-11-28/report.md) (no
+`baml_ml.schema_version` metadata remains; the 2026-11-27 M1 Pro evidence still shows
 it).
 
 The first command writes the report, toolchain and runtime hashes, raw samples
