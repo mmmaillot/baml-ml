@@ -483,7 +483,7 @@ scaler_cases = [
     StandardScaler(with_mean=False, with_std=False),
     MinMaxScaler(), MinMaxScaler(clip=True, feature_range=(-2.0, 3.0)),
     RobustScaler(), RobustScaler(with_centering=False), RobustScaler(with_scaling=False),
-    RobustScaler(with_centering=False, with_scaling=False),
+    RobustScaler(with_centering=False, with_scaling=False), RobustScaler(quantile_range=(50, 50)),
     MaxAbsScaler(),
 ]
 for sc in scaler_cases:
@@ -492,6 +492,15 @@ for sc in scaler_cases:
     np.testing.assert_allclose(_eval_affine_step(d["kind"], d["state"], x99[:8]),
                                sc.transform(x99[:8]), rtol=1e-12, atol=1e-12)
     assert n_out == 4 and out_kinds == kinds4
+
+# sklearn uses unit scale for zero and near-zero training columns.
+maxabs_train = np.array([[0.0, -1e-18, -2.0], [0.0, 2e-18, 5.0]])
+maxabs_input = np.array([[3.0, 2.0, 10.0], [-4.0, -3.0, -10.0]])
+maxabs = MaxAbsScaler().fit(maxabs_train)
+d, _, _ = export_preprocessor(maxabs, 3, ["numeric"] * 3)
+np.testing.assert_array_equal(d["state"]["scales"], [1.0, 1.0, 5.0])
+np.testing.assert_array_equal(_eval_affine_step(d["kind"], d["state"], maxabs_input),
+                              maxabs.transform(maxabs_input))
 
 for sel in (VarianceThreshold(threshold=0.05), SelectKBest(f_classif, k=2)):
     sel.fit(x99, y99bin) if isinstance(sel, SelectKBest) else sel.fit(x99)
@@ -558,18 +567,16 @@ def must_reject_step(step, x, y=None, kinds=None):
 
 for sc in (StandardScaler(), MinMaxScaler(), RobustScaler(), MaxAbsScaler()):
     must_reject_step(sc, x99, kinds=["categorical"] * 4)
-zero_col = np.zeros((6, 2))
-zero_col[:, 1] = 1.0
-must_reject_step(MaxAbsScaler(), zero_col)  # max_abs_ = 0 on the zero column
-mm_bad = MinMaxScaler().fit(x99)
-mm_bad.scale_ = np.asarray(mm_bad.scale_, dtype=np.float64).copy()
-mm_bad.scale_[0] = 0.0
-try:
-    export_preprocessor(mm_bad, 4, kinds4)
-except ValueError:
-    pass
-else:
-    raise AssertionError("nonpositive min-max scale exported")
+must_reject_step(MaxAbsScaler(clip=True), x99)
+for sc in (MinMaxScaler(), MaxAbsScaler()):
+    sc.fit(x99)
+    sc.scale_[0] = 0.0
+    try:
+        export_preprocessor(sc, 4, kinds4)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"nonpositive {type(sc).__name__} scale exported")
 vt_empty = VarianceThreshold(threshold=0.0).fit(x99)
 vt_empty.threshold = 1e18  # support becomes empty without refitting
 try:

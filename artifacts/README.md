@@ -20,7 +20,7 @@ from the same revision, so artifacts and binaries are regenerated together.
   `0.0`/`1.0`, and `Adaptive` `extreme_zscore` aggregates only
   `with_mean && with_std` scalers), `MinMaxScaler` (exact `x * scale_ + min_`,
   optional `clip` bounded by `feature_range`), `RobustScaler`
-  (`with_centering`/`with_scaling` flags), `MaxAbsScaler` (`x / max_abs_`) —
+  (`with_centering`/`with_scaling` flags), `MaxAbsScaler` (`x / scale_`, `clip=False`) —
   all rejecting categorical input and nonpositive/non-finite scales — dense
   `OneHotEncoder` (string or signed-integer
   categories, `handle_unknown` `error`/`ignore`, `drop` `null`/`first`/`if_binary`),

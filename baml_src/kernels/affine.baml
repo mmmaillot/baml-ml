@@ -157,7 +157,7 @@ function RobustTransformCore(x: float[][], st: RobustScalerStep, finite_input: b
 }
 
 
-// Internal: y = x / max_abs, matching sklearn MaxAbsScaler.transform.
+// Internal: y = x / scale_, matching sklearn MaxAbsScaler(clip=False).
 
 function MaxAbsTransformCore(x: float[][], st: MaxAbsScalerStep, finite_input: bool, validated_state: bool = false) -> ScalerTransformResult {
   let err = "";

@@ -123,7 +123,7 @@ def _export_robust_scaler(step, width, col_kinds):
     if step.n_features_in_ != width:
         raise ValueError("unsupported dimensionality change")
     q_min, q_max = step.quantile_range
-    if not (0.0 <= float(q_min) < float(q_max) <= 100.0):
+    if not (0.0 <= float(q_min) <= float(q_max) <= 100.0):
         raise ValueError("invalid quantile range")
     centers = [0.0] * width if not step.with_centering else _finite(step.center_, (width,))
     ss = [1.0] * width if not step.with_scaling else _finite(step.scale_, (width,))
@@ -143,7 +143,9 @@ def _export_robust_scaler(step, width, col_kinds):
 def _export_max_abs_scaler(step, width, col_kinds):
     if step.n_features_in_ != width:
         raise ValueError("unsupported dimensionality change")
-    ss = _finite(step.max_abs_, (width,))
+    if getattr(step, "clip", False):
+        raise ValueError("unsupported max-abs clipping")
+    ss = _finite(step.scale_, (width,))
     if min(ss) <= 0:
         raise ValueError("nonpositive scale")
     _require_numeric(col_kinds)
