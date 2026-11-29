@@ -1,8 +1,19 @@
 """Terminal estimator exporters: kind tag + typed state payload."""
 import numpy as np
-from sklearn.linear_model import LinearRegression, LogisticRegression
-from sklearn.tree import DecisionTreeClassifier
-from sklearn.ensemble import RandomForestClassifier
+from scipy.sparse import issparse
+from sklearn.linear_model import (
+    ElasticNet,
+    HuberRegressor,
+    Lasso,
+    LinearRegression,
+    LogisticRegression,
+    Ridge,
+    SGDClassifier,
+    SGDRegressor,
+)
+from sklearn.svm import LinearSVR
+from sklearn.tree import DecisionTreeClassifier, ExtraTreeClassifier
+from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
 
 from .common import _finite
 
@@ -33,13 +44,17 @@ def _tree_nodes(tree, n_classes):
 
 
 def _export_linear(model, n):
-    if np.asarray(model.coef_).ndim != 1:
+    if issparse(model.coef_) or issparse(model.intercept_):
+        raise ValueError("sparse linear weights are not supported")
+    coef = np.asarray(model.coef_)
+    intercept = np.asarray(model.intercept_, dtype=np.float64)
+    if coef.ndim != 1 or intercept.shape not in ((), (1,)):
         raise ValueError("only single-output linear regression supported")
     return dict(
         kind="linear",
         n_features_in=n,
-        state=dict(weights=[_finite(model.coef_, (n,))],
-                   intercepts=[_finite(np.asarray(model.intercept_, dtype=np.float64), ())]),
+        state=dict(weights=[_finite(coef, (n,))],
+                   intercepts=[_finite(intercept.reshape(()), ())]),
     )
 
 
@@ -73,7 +88,26 @@ def _export_decision_tree(model, n):
     )
 
 
-def _export_random_forest(model, n):
+def _export_sgd_classifier(model, n):
+    if model.loss != "log_loss":
+        raise ValueError("only SGDClassifier with loss=log_loss is supported")
+    classes = _integer_classes(model, min_count=2)
+    if np.any(np.asarray(model.n_iter_) >= model.max_iter):
+        raise ValueError("fit may not have converged")
+    if issparse(model.coef_) or issparse(model.intercept_):
+        raise ValueError("sparse logistic weights are not supported")
+    kind = "logistic_binary" if len(classes) == 2 else "logistic_multinomial"
+    k = 1 if len(classes) == 2 else len(classes)
+    return dict(
+        kind=kind,
+        n_features_in=n,
+        state=dict(weights=_finite(model.coef_, (k, n)),
+                   intercepts=_finite(model.intercept_, (k,)),
+                   classes=classes),
+    )
+
+
+def _export_forest(model, n, base_type):
     if model.n_outputs_ != 1:
         raise ValueError("only single-output forests supported")
     classes = _integer_classes(model)
@@ -81,7 +115,7 @@ def _export_random_forest(model, n):
         raise ValueError("fitted forest has no estimators")
     trees = []
     for est in model.estimators_:
-        if type(est) is not DecisionTreeClassifier or est.n_outputs_ != 1:
+        if type(est) is not base_type or est.n_outputs_ != 1:
             raise ValueError("unsupported forest base estimator")
         if est.n_features_in_ != n or est.tree_.n_features != n:
             raise ValueError("unsupported dimensionality change")
@@ -100,12 +134,28 @@ def _export_random_forest(model, n):
     )
 
 
+def _export_random_forest(model, n):
+    return _export_forest(model, n, DecisionTreeClassifier)
+
+
+def _export_extra_trees(model, n):
+    return _export_forest(model, n, ExtraTreeClassifier)
+
+
 # Explicit terminal-estimator dispatch registry: type -> exporter.
 ESTIMATOR_EXPORTERS = {
     LinearRegression: _export_linear,
+    Ridge: _export_linear,
+    Lasso: _export_linear,
+    ElasticNet: _export_linear,
+    SGDRegressor: _export_linear,
+    HuberRegressor: _export_linear,
+    LinearSVR: _export_linear,
     LogisticRegression: _export_logistic,
+    SGDClassifier: _export_sgd_classifier,
     DecisionTreeClassifier: _export_decision_tree,
     RandomForestClassifier: _export_random_forest,
+    ExtraTreesClassifier: _export_extra_trees,
 }
 
 
