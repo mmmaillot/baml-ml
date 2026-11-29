@@ -232,8 +232,8 @@ for model in (multi, regressor):
         raise AssertionError("unsupported forest exported")
 
 # #98: exporter breadth. Ridge/Lasso/ElasticNet/SGDRegressor/HuberRegressor/
-# LinearSVR reuse the linear operator, binary SGDClassifier(loss="log_loss")
-# the binary logistic operator, ExtraTreesClassifier the forest operator.
+# LinearSVR reuse the linear operator, SGDClassifier(loss="log_loss") the
+# logistic operators, ExtraTreesClassifier the forest operator.
 # Parity fixtures evaluate the exported state against the independent
 # scikit-learn 1.8.0 oracle, including inside ColumnTransformer pipelines.
 from sklearn.linear_model import (Ridge, Lasso, ElasticNet, SGDRegressor,
