@@ -28,7 +28,17 @@
     {
       "id": "missing-estimator-state",
       "file": "mutations/missing-estimator-state.json",
-      "expect_error_contains": "artifact: malformed artifact JSON"
+      "expect_error_contains": "artifact: missing field 'state' in estimator"
+    },
+    {
+      "id": "state-unexpected-null-field",
+      "file": "mutations/state-unexpected-null-field.json",
+      "expect_error_contains": "artifact: estimator kind/state mismatch"
+    },
+    {
+      "id": "state-missing-nullable-field",
+      "file": "mutations/state-missing-nullable-field.json",
+      "expect_error_contains": "artifact: missing field 'drop' in one-hot state"
     },
     {
       "id": "bad-provenance",

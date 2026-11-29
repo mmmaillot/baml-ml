@@ -128,7 +128,17 @@ def mutations():
         d["steps"][0]["state"]["branches"][0]["steps"][0]["state"]["bogus"] = 1
 
     mut("unexpected-state-field", syn, bogus_state_field, "artifact: unexpected field 'bogus' in scaler state")
-    mut("missing-estimator-state", syn, lambda d: d["estimator"].pop("state"), "artifact: malformed artifact JSON")
+    mut("missing-estimator-state", syn, lambda d: d["estimator"].pop("state"), "artifact: missing field 'state' in estimator")
+
+    def null_field_from_other_state(d):
+        d["estimator"]["state"]["classes"] = None
+
+    mut("state-unexpected-null-field", syn, null_field_from_other_state, "artifact: estimator kind/state mismatch")
+
+    def missing_nullable_field(d):
+        d["steps"][0]["state"]["branches"][1]["steps"][1]["state"].pop("drop")
+
+    mut("state-missing-nullable-field", syn, missing_nullable_field, "artifact: missing field 'drop' in one-hot state")
     mut("bad-provenance", syn, lambda d: d.update(source="xgboost"), "artifact: invalid provenance")
     mut("empty-feature-list", syn, lambda d: d.update(features=[]), "artifact: empty feature list")
     mut("duplicate-feature-name", syn, lambda d: d["features"].__setitem__(1, d["features"][0]), "artifact: duplicate feature name")
@@ -214,8 +224,7 @@ def mutations():
     mut("passthrough-branch-on-categorical", syn, passthrough_categorical, "artifact: passthrough branch on categorical input")
     mut("real-fixture-bad-provenance", "hetero-logreg", lambda d: d.update(source="other"), "artifact: invalid provenance")
 
-    # Nested strictness inside forest payloads: one JSON round trip per
-    # container must still reject unknown fields at every tree level.
+    # Nested strictness must reject unknown fields at every forest level.
     def forest_node_bogus(d):
         d["estimator"]["state"]["trees"][0]["nodes"][0]["bogus"] = 1
 
