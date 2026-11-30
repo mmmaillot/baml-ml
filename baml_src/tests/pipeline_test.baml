@@ -31,7 +31,8 @@ function PipelineNames() -> string[] {
    "v3-ordinal-logreg", "v3-ordinal-use-encoded", "v3-ordinal-int-categories",
    "v3-strimpute-ordinal-logreg", "v3-ordinal-missing-sentinel",
    "v3-ct-ordinal-tree", "v3-ct-ordinal-forest",
-   "v3-strlabels-logreg", "v3-strlabels-tree", "v3-strlabels-forest", "v3-strlabels-binary-logreg"]
+   "v3-strlabels-logreg", "v3-strlabels-tree", "v3-strlabels-forest", "v3-strlabels-binary-logreg",
+   "v3-tree-regressor", "v3-forest-regressor", "v3-extratrees-regressor"]
 }
 
 function Near(a: float, b: float) -> bool { Abs(a - b) < 1e-9 }
@@ -342,4 +343,70 @@ test "v3_rejects_malformed_class_arrays" {
   // Integer-class artifacts are unchanged: sorted unique int classes still load.
   let ib = PipelineFixture("v3-logreg-impute-scale");
   assert.equal(PipelineArtifactError(DecodePipelineArtifact(ib)), "");
+}
+
+test "v3_regression_kinds_reject_proba_and_expose_empty_classes" {
+  for (let name in ["v3-tree-regressor", "v3-forest-regressor", "v3-extratrees-regressor"]) {
+    let o = PipelineOracle()[name];
+    let m = LoadPipelineModel("artifacts/fixtures/v3/" + name + ".json");
+    let cells = BatchCells(o.input);
+    let r = m.predict(cells, o.input.features);
+    assert.is_true(r.ok)
+    assert.is_true(r.values.length() > 0)
+    assert.equal(m.predict_proba(cells, o.input.features).error, "predict-proba requires a classifier estimator")
+    let cls = m.classes;
+    assert.is_true(cls is int[] && cls.length() == 0)
+    assert.equal(PipelineArtifactError(DecodePipelineArtifact(PipelineFixture(name))), "")
+  }
+}
+
+test "v3_regression_tree_forest_malformed_states_rejected" {
+  let tree = PipelineFixture("v3-tree-regressor");
+  // Kind/state mismatch at load (wire keys and typed payload disagree).
+  let a = DecodePipelineArtifact(tree);
+  a.estimator.kind = "random_forest_regressor";
+  assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
+  a = DecodePipelineArtifact(tree);
+  a.estimator.kind = "decision_tree_classifier";
+  assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
+  // Wire: regression leaf nodes carry "value", not "probabilities".
+  let wrong_leaf = tree.split("\"value\":").join("\"probabilities\":");
+  assert.is_true(Contains(ArtifactLoadError(wrong_leaf), "in tree node"));
+  // Semantic (in-memory): split feature out of range, invalid child edge,
+  // leaf sentinel violated, non-finite leaf value.
+  a = DecodePipelineArtifact(tree);
+  let st = a.estimator.state;
+  if (st is TreeRegressorWireState) { st.nodes[0].feature = 99; }
+  assert.equal(PipelineArtifactError(a), "tree: malformed split");
+  a = DecodePipelineArtifact(tree);
+  let st2 = a.estimator.state;
+  if (st2 is TreeRegressorWireState) { st2.nodes[0].left = 0; }
+  assert.equal(PipelineArtifactError(a), "tree: invalid child edge");
+  a = DecodePipelineArtifact(tree);
+  let st3 = a.estimator.state;
+  if (st3 is TreeRegressorWireState) {
+    for (let i = 0; i < st3.nodes.length(); i += 1) {
+      if (st3.nodes[i].left == -1 && st3.nodes[i].right == -1) { st3.nodes[i].value = float.inf(); }
+    }
+  }
+  assert.equal(PipelineArtifactError(a), "tree: malformed leaf");
+  a = DecodePipelineArtifact(tree);
+  let st4 = a.estimator.state;
+  if (st4 is TreeRegressorWireState) {
+    for (let i = 0; i < st4.nodes.length(); i += 1) {
+      if (st4.nodes[i].left == -1) { st4.nodes[i].feature = 0; }
+    }
+  }
+  assert.equal(PipelineArtifactError(a), "tree: malformed leaf");
+  // Forest: per-tree dimension mismatch and kind/state mismatch.
+  let forest = PipelineFixture("v3-forest-regressor");
+  let f1 = DecodePipelineArtifact(forest);
+  let fs1 = f1.estimator.state;
+  if (fs1 is ForestRegressorWireState) { fs1.trees[0].n_features = 99; }
+  assert.equal(PipelineArtifactError(f1), "forest: tree 0 dimensions differ from the forest");
+  let f2 = DecodePipelineArtifact(forest);
+  f2.estimator.kind = "decision_tree_regressor";
+  assert.is_true(PipelineLoadFails(baml.json.stringify(f2)));
+  let forest_wrong = forest.split("\"value\":").join("\"probabilities\":");
+  assert.is_true(Contains(ArtifactLoadError(forest_wrong), "in tree node"));
 }

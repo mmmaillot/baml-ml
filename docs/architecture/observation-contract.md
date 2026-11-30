@@ -53,6 +53,7 @@ model_id is the artifact identity supplied by its exporter, not authentication.
 | ObservedSoftmax | Decision score matrix | Probabilities |
 | ObservedLabels | Decision score matrix, ordered classes | Labels (`int[]` or `string[]`, matching the model's classes) |
 | ObservedTreeTraversal | Preprocessed rows | Probabilities, labels, visited nodes and leaves |
+| ObservedTreeRegression | Preprocessed rows | Regression values, visited nodes and leaves |
 | PredictLoadedPipeline | Model ID, ordered feature names and input rows as `Cell[][]` in Full mode | Existing result object on success |
 | ObservedImputeStep | `TabularBatch` rows (`MixedCells` or `DenseFloat`), redacted imputer state | Imputed batch; metadata baml_ml.step_index / baml_ml.step_kind |
 | ObservedScaleStep | Imputed batch, redacted scaler state (`with_mean`/`with_std` flags) | Standardized DenseFloat batch; step metadata |
@@ -65,6 +66,7 @@ model_id is the artifact identity supplied by its exporter, not authentication.
 | ObservedColumnTransformer | Batch, redacted transformer state | Concatenated DenseFloat batch; step metadata |
 | ObservedColumnTransformerBranch | Branch sub-batch, redacted branch state | Branch output batch; baml_ml.branch_name |
 | ObservedForestTraversal | Preprocessed rows | Averaged probabilities, labels and per-row leaf IDs per tree |
+| ObservedForestRegression | Preprocessed rows | Averaged regression values, per-row leaf IDs and per-tree leaf values |
 
 Pipeline step spans carry the two-track `TabularBatch` payload (`kind`, `cells`, `dense`): numeric-only pipelines stay `DenseFloat` (`float[][]`, NaN = missing) end to end, categorical slices stay `MixedCells` through imputation, including all-null replays. Numeric steps such as imputation and scaling produce `DenseFloat`, as do one-hot encoding, ordinal encoding and numeric-output column transformers. Fitted step/estimator state stays `@trace.redact`ed.
 

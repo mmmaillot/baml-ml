@@ -1,0 +1,1842 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "age",
+    "sex",
+    "bmi",
+    "bp",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric"
+  ],
+  "steps": [
+    {
+      "kind": "simple_imputer",
+      "n_features_in": 10,
+      "n_features_out": 10,
+      "state": {
+        "strategy": "mean",
+        "value_kind": "numeric",
+        "statistics": [
+          -1.4442946587318214e-18,
+          2.5432145077669025e-18,
+          9.22810442174453e-05,
+          -4.854085961737817e-17,
+          -1.4285958037456057e-17,
+          3.8988106358266064e-17,
+          -6.0283603147067325e-18,
+          -1.7880995829299397e-17,
+          9.168131311949822e-17,
+          1.351769532156814e-17
+        ],
+        "fill_strings": []
+      }
+    },
+    {
+      "kind": "standard_scaler",
+      "n_features_in": 10,
+      "n_features_out": 10,
+      "state": {
+        "means": [
+          -1.4442946587318214e-18,
+          2.5432145077669025e-18,
+          9.228104421744578e-05,
+          -4.854085961737817e-17,
+          -1.4285958037456057e-17,
+          3.8988106358266064e-17,
+          -6.0283603147067325e-18,
+          -1.7880995829299397e-17,
+          9.168131311949822e-17,
+          1.351769532156814e-17
+        ],
+        "scales": [
+          0.04756514941544939,
+          0.047565149415449585,
+          0.047525655966322716,
+          0.04756514941544941,
+          0.047565149415449336,
+          0.047565149415449426,
+          0.04756514941544937,
+          0.04756514941544934,
+          0.04756514941544942,
+          0.04756514941544945
+        ],
+        "with_mean": true,
+        "with_std": true
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "decision_tree_regressor",
+    "n_features_in": 10,
+    "state": {
+      "trees": [
+        {
+          "n_features": 10,
+          "nodes": [
+            {
+              "left": 1,
+              "right": 16,
+              "feature": 2,
+              "threshold": 0.19631585478782654,
+              "value": 0.0
+            },
+            {
+              "left": 2,
+              "right": 9,
+              "feature": 8,
+              "threshold": 0.2877335101366043,
+              "value": 0.0
+            },
+            {
+              "left": 3,
+              "right": 6,
+              "feature": 8,
+              "threshold": -0.9249933063983917,
+              "value": 0.0
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 3,
+              "threshold": 0.5322223752737045,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 78.90588235294118
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 182.0
+            },
+            {
+              "left": 7,
+              "right": 8,
+              "feature": 6,
+              "threshold": -0.33193551003932953,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 145.06451612903226
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 102.24770642201835
+            },
+            {
+              "left": 10,
+              "right": 13,
+              "feature": 2,
+              "threshold": -0.45002228021621704,
+              "value": 0.0
+            },
+            {
+              "left": 11,
+              "right": 12,
+              "feature": 5,
+              "threshold": -0.04737339913845062,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 100.3076923076923
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 157.8125
+            },
+            {
+              "left": 14,
+              "right": 15,
+              "feature": 8,
+              "threshold": 0.8192597329616547,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 205.66666666666666
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 146.66666666666666
+            },
+            {
+              "left": 17,
+              "right": 24,
+              "feature": 8,
+              "threshold": -0.02215575985610485,
+              "value": 0.0
+            },
+            {
+              "left": 18,
+              "right": 21,
+              "feature": 3,
+              "threshold": 0.4960314780473709,
+              "value": 0.0
+            },
+            {
+              "left": 19,
+              "right": 20,
+              "feature": 4,
+              "threshold": 0.299683652818203,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 124.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 224.5
+            },
+            {
+              "left": 22,
+              "right": 23,
+              "feature": 2,
+              "threshold": 0.9900644421577454,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 158.75
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 275.25
+            },
+            {
+              "left": 25,
+              "right": 28,
+              "feature": 2,
+              "threshold": 1.375599443912506,
+              "value": 0.0
+            },
+            {
+              "left": 26,
+              "right": 27,
+              "feature": 9,
+              "threshold": 0.36921535432338715,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 196.5581395348837
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 244.47222222222223
+            },
+            {
+              "left": 29,
+              "right": 30,
+              "feature": 5,
+              "threshold": 0.44639429450035095,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 296.4074074074074
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 249.28571428571428
+            }
+          ]
+        },
+        {
+          "n_features": 10,
+          "nodes": [
+            {
+              "left": 1,
+              "right": 16,
+              "feature": 8,
+              "threshold": 0.2719228267669678,
+              "value": 0.0
+            },
+            {
+              "left": 2,
+              "right": 9,
+              "feature": 6,
+              "threshold": -0.40933752059936523,
+              "value": 0.0
+            },
+            {
+              "left": 3,
+              "right": 6,
+              "feature": 2,
+              "threshold": 0.014887601137161255,
+              "value": 0.0
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 9,
+              "threshold": 0.49983958899974823,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 159.8695652173913
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 91.77777777777777
+            },
+            {
+              "left": 7,
+              "right": 8,
+              "feature": 5,
+              "threshold": 0.9796634018421173,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 240.0909090909091
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 131.0
+            },
+            {
+              "left": 10,
+              "right": 13,
+              "feature": 3,
+              "threshold": 1.4369948506355286,
+              "value": 0.0
+            },
+            {
+              "left": 11,
+              "right": 12,
+              "feature": 8,
+              "threshold": -0.208625927567482,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 97.23428571428572
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 136.59375
+            },
+            {
+              "left": 14,
+              "right": 15,
+              "feature": 4,
+              "threshold": -0.19208812713623047,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 220.4
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 112.66666666666667
+            },
+            {
+              "left": 17,
+              "right": 24,
+              "feature": 2,
+              "threshold": -0.09850504621863365,
+              "value": 0.0
+            },
+            {
+              "left": 18,
+              "right": 21,
+              "feature": 3,
+              "threshold": -0.93966144323349,
+              "value": 0.0
+            },
+            {
+              "left": 19,
+              "right": 20,
+              "feature": 2,
+              "threshold": -0.1325228437781334,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 92.5
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 116.0
+            },
+            {
+              "left": 22,
+              "right": 23,
+              "feature": 9,
+              "threshold": 1.9367059469223022,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 159.6060606060606
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 271.5
+            },
+            {
+              "left": 25,
+              "right": 28,
+              "feature": 9,
+              "threshold": 0.6304638087749481,
+              "value": 0.0
+            },
+            {
+              "left": 26,
+              "right": 27,
+              "feature": 2,
+              "threshold": 1.4663136005401611,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 189.46666666666667
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 276.7
+            },
+            {
+              "left": 29,
+              "right": 30,
+              "feature": 8,
+              "threshold": 0.9303177297115326,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 280.88235294117646
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 248.75
+            }
+          ]
+        },
+        {
+          "n_features": 10,
+          "nodes": [
+            {
+              "left": 1,
+              "right": 16,
+              "feature": 2,
+              "threshold": 0.12828026339411736,
+              "value": 0.0
+            },
+            {
+              "left": 2,
+              "right": 9,
+              "feature": 8,
+              "threshold": 0.533709317445755,
+              "value": 0.0
+            },
+            {
+              "left": 3,
+              "right": 6,
+              "feature": 8,
+              "threshold": -0.21887890994548798,
+              "value": 0.0
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 0,
+              "threshold": 0.6095757186412811,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 90.808
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 116.5
+            },
+            {
+              "left": 7,
+              "right": 8,
+              "feature": 7,
+              "threshold": 0.6592383086681366,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 114.42553191489361
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 153.69230769230768
+            },
+            {
+              "left": 10,
+              "right": 13,
+              "feature": 5,
+              "threshold": -1.387129783630371,
+              "value": 0.0
+            },
+            {
+              "left": 11,
+              "right": 12,
+              "feature": 6,
+              "threshold": -0.0223274827003479,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 252.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 283.0
+            },
+            {
+              "left": 14,
+              "right": 15,
+              "feature": 5,
+              "threshold": 0.3739750385284424,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 149.6818181818182
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 210.66666666666666
+            },
+            {
+              "left": 17,
+              "right": 24,
+              "feature": 3,
+              "threshold": -0.3725501000881195,
+              "value": 0.0
+            },
+            {
+              "left": 18,
+              "right": 21,
+              "feature": 9,
+              "threshold": 1.0658778548240662,
+              "value": 0.0
+            },
+            {
+              "left": 19,
+              "right": 20,
+              "feature": 2,
+              "threshold": 0.8086362183094025,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 169.1
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 102.73913043478261
+            },
+            {
+              "left": 22,
+              "right": 23,
+              "feature": 4,
+              "threshold": 1.326618880033493,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 317.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 306.0
+            },
+            {
+              "left": 25,
+              "right": 28,
+              "feature": 9,
+              "threshold": 0.5433809906244278,
+              "value": 0.0
+            },
+            {
+              "left": 26,
+              "right": 27,
+              "feature": 8,
+              "threshold": -0.9731919467449188,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 92.66666666666667
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 196.8135593220339
+            },
+            {
+              "left": 29,
+              "right": 30,
+              "feature": 6,
+              "threshold": -0.1771315038204193,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 257.8666666666667
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 206.23076923076923
+            }
+          ]
+        },
+        {
+          "n_features": 10,
+          "nodes": [
+            {
+              "left": 1,
+              "right": 16,
+              "feature": 8,
+              "threshold": -0.0790741965174675,
+              "value": 0.0
+            },
+            {
+              "left": 2,
+              "right": 9,
+              "feature": 2,
+              "threshold": 0.1622980572283268,
+              "value": 0.0
+            },
+            {
+              "left": 3,
+              "right": 6,
+              "feature": 5,
+              "threshold": 2.072535991668701,
+              "value": 0.0
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 6,
+              "threshold": 0.5194865316152573,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 113.65217391304348
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 86.75862068965517
+            },
+            {
+              "left": 7,
+              "right": 8,
+              "feature": 9,
+              "threshold": 0.15150834619998932,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 253.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 230.0
+            },
+            {
+              "left": 10,
+              "right": 13,
+              "feature": 2,
+              "threshold": 1.5910454988479614,
+              "value": 0.0
+            },
+            {
+              "left": 11,
+              "right": 12,
+              "feature": 0,
+              "threshold": -1.6433318257331848,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 302.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 140.0204081632653
+            },
+            {
+              "left": 14,
+              "right": 15,
+              "feature": 5,
+              "threshold": 0.6373178064823151,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 257.8
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 200.0
+            },
+            {
+              "left": 17,
+              "right": 24,
+              "feature": 2,
+              "threshold": -0.4613615423440933,
+              "value": 0.0
+            },
+            {
+              "left": 18,
+              "right": 21,
+              "feature": 3,
+              "threshold": 0.8217495679855347,
+              "value": 0.0
+            },
+            {
+              "left": 19,
+              "right": 20,
+              "feature": 8,
+              "threshold": 0.23139000684022903,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 149.375
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 112.95
+            },
+            {
+              "left": 22,
+              "right": 23,
+              "feature": 8,
+              "threshold": 0.2720186673104763,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 252.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 180.57142857142858
+            },
+            {
+              "left": 25,
+              "right": 28,
+              "feature": 2,
+              "threshold": 1.4436350464820862,
+              "value": 0.0
+            },
+            {
+              "left": 26,
+              "right": 27,
+              "feature": 9,
+              "threshold": 0.7175466120243073,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 189.83185840707964
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 232.7674418604651
+            },
+            {
+              "left": 29,
+              "right": 30,
+              "feature": 5,
+              "threshold": 0.48918749392032623,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 287.15384615384613
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 248.92307692307693
+            }
+          ]
+        },
+        {
+          "n_features": 10,
+          "nodes": [
+            {
+              "left": 1,
+              "right": 16,
+              "feature": 8,
+              "threshold": 0.2719228267669678,
+              "value": 0.0
+            },
+            {
+              "left": 2,
+              "right": 9,
+              "feature": 2,
+              "threshold": 0.12828026339411736,
+              "value": 0.0
+            },
+            {
+              "left": 3,
+              "right": 6,
+              "feature": 8,
+              "threshold": -0.6857250928878784,
+              "value": 0.0
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 0,
+              "threshold": -1.9869956970214844,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 150.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 80.4326923076923
+            },
+            {
+              "left": 7,
+              "right": 8,
+              "feature": 9,
+              "threshold": -0.15328150615096092,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 124.48979591836735
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 92.8076923076923
+            },
+            {
+              "left": 10,
+              "right": 13,
+              "feature": 9,
+              "threshold": 0.7175466120243073,
+              "value": 0.0
+            },
+            {
+              "left": 11,
+              "right": 12,
+              "feature": 6,
+              "threshold": -1.6864705085754395,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 341.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 142.91071428571428
+            },
+            {
+              "left": 14,
+              "right": 15,
+              "feature": 6,
+              "threshold": -0.525440514087677,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 277.6666666666667
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 259.0
+            },
+            {
+              "left": 17,
+              "right": 24,
+              "feature": 2,
+              "threshold": 0.3777441084384918,
+              "value": 0.0
+            },
+            {
+              "left": 18,
+              "right": 21,
+              "feature": 3,
+              "threshold": -1.2530746459960938,
+              "value": 0.0
+            },
+            {
+              "left": 19,
+              "right": 20,
+              "feature": 0,
+              "threshold": 1.0677942335605621,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 82.8
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 115.0
+            },
+            {
+              "left": 22,
+              "right": 23,
+              "feature": 5,
+              "threshold": 0.06125549599528313,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 148.9655172413793
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 186.77083333333334
+            },
+            {
+              "left": 25,
+              "right": 28,
+              "feature": 2,
+              "threshold": 1.4776528477668762,
+              "value": 0.0
+            },
+            {
+              "left": 26,
+              "right": 27,
+              "feature": 3,
+              "threshold": -0.08302290551364422,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 169.9
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 229.90243902439025
+            },
+            {
+              "left": 29,
+              "right": 30,
+              "feature": 5,
+              "threshold": 0.5616067796945572,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 283.0625
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 235.41666666666666
+            }
+          ]
+        },
+        {
+          "n_features": 10,
+          "nodes": [
+            {
+              "left": 1,
+              "right": 14,
+              "feature": 2,
+              "threshold": 0.1056017316877842,
+              "value": 0.0
+            },
+            {
+              "left": 2,
+              "right": 7,
+              "feature": 8,
+              "threshold": -0.19827711582183838,
+              "value": 0.0
+            },
+            {
+              "left": 3,
+              "right": 6,
+              "feature": 3,
+              "threshold": 2.4865307807922363,
+              "value": 0.0
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 5,
+              "threshold": 2.3687965869903564,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 92.94767441860465
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 253.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 216.0
+            },
+            {
+              "left": 8,
+              "right": 11,
+              "feature": 9,
+              "threshold": 2.0237887501716614,
+              "value": 0.0
+            },
+            {
+              "left": 9,
+              "right": 10,
+              "feature": 2,
+              "threshold": -0.007790923700667918,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 139.90243902439025
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 196.5
+            },
+            {
+              "left": 12,
+              "right": 13,
+              "feature": 7,
+              "threshold": 0.3334016315639019,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 206.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 268.3333333333333
+            },
+            {
+              "left": 15,
+              "right": 22,
+              "feature": 8,
+              "threshold": 0.005345236510038376,
+              "value": 0.0
+            },
+            {
+              "left": 16,
+              "right": 19,
+              "feature": 2,
+              "threshold": 1.5910454988479614,
+              "value": 0.0
+            },
+            {
+              "left": 17,
+              "right": 18,
+              "feature": 2,
+              "threshold": 1.1941712498664856,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 153.1891891891892
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 95.33333333333333
+            },
+            {
+              "left": 20,
+              "right": 21,
+              "feature": 5,
+              "threshold": 0.607691764831543,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 258.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 170.0
+            },
+            {
+              "left": 23,
+              "right": 26,
+              "feature": 2,
+              "threshold": 1.1714926958084106,
+              "value": 0.0
+            },
+            {
+              "left": 24,
+              "right": 25,
+              "feature": 5,
+              "threshold": 0.9171195030212402,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 226.14583333333334
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 160.0
+            },
+            {
+              "left": 27,
+              "right": 28,
+              "feature": 8,
+              "threshold": 0.6555952429771423,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 308.6666666666667
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 266.18918918918916
+            }
+          ]
+        },
+        {
+          "n_features": 10,
+          "nodes": [
+            {
+              "left": 1,
+              "right": 16,
+              "feature": 2,
+              "threshold": 0.1056017316877842,
+              "value": 0.0
+            },
+            {
+              "left": 2,
+              "right": 9,
+              "feature": 8,
+              "threshold": 0.2879251539707184,
+              "value": 0.0
+            },
+            {
+              "left": 3,
+              "right": 6,
+              "feature": 6,
+              "threshold": 0.44208452105522156,
+              "value": 0.0
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 1,
+              "threshold": 0.06347590684890747,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 141.5
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 103.36065573770492
+            },
+            {
+              "left": 7,
+              "right": 8,
+              "feature": 2,
+              "threshold": 0.013113436289131636,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 83.69135802469135
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 54.25
+            },
+            {
+              "left": 10,
+              "right": 13,
+              "feature": 5,
+              "threshold": 1.0487908720970154,
+              "value": 0.0
+            },
+            {
+              "left": 11,
+              "right": 12,
+              "feature": 2,
+              "threshold": -0.4840400815010071,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 149.46153846153845
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 207.59259259259258
+            },
+            {
+              "left": 14,
+              "right": 15,
+              "feature": 3,
+              "threshold": 1.050837904214859,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 94.6
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 176.0
+            },
+            {
+              "left": 17,
+              "right": 24,
+              "feature": 3,
+              "threshold": 0.0617406889796257,
+              "value": 0.0
+            },
+            {
+              "left": 18,
+              "right": 21,
+              "feature": 9,
+              "threshold": 1.5883747339248657,
+              "value": 0.0
+            },
+            {
+              "left": 19,
+              "right": 20,
+              "feature": 2,
+              "threshold": 1.5230099558830261,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 132.46808510638297
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 238.25
+            },
+            {
+              "left": 22,
+              "right": 23,
+              "feature": 3,
+              "threshold": -0.3244161829352379,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 307.5
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 173.0
+            },
+            {
+              "left": 25,
+              "right": 28,
+              "feature": 7,
+              "threshold": -0.48894812166690826,
+              "value": 0.0
+            },
+            {
+              "left": 26,
+              "right": 27,
+              "feature": 0,
+              "threshold": 0.3040967285633087,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 198.53846153846155
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 81.57142857142857
+            },
+            {
+              "left": 29,
+              "right": 30,
+              "feature": 5,
+              "threshold": -0.07699946127831936,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 265.03333333333336
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 218.56451612903226
+            }
+          ]
+        },
+        {
+          "n_features": 10,
+          "nodes": [
+            {
+              "left": 1,
+              "right": 14,
+              "feature": 8,
+              "threshold": -0.05990974046289921,
+              "value": 0.0
+            },
+            {
+              "left": 2,
+              "right": 7,
+              "feature": 3,
+              "threshold": 0.20650428533554077,
+              "value": 0.0
+            },
+            {
+              "left": 3,
+              "right": 6,
+              "feature": 0,
+              "threshold": 1.4496428966522217,
+              "value": 0.0
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 6,
+              "threshold": 0.5194865316152573,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 106.29545454545455
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 80.57954545454545
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 230.0
+            },
+            {
+              "left": 8,
+              "right": 11,
+              "feature": 2,
+              "threshold": -0.3026118278503418,
+              "value": 0.0
+            },
+            {
+              "left": 9,
+              "right": 10,
+              "feature": 7,
+              "threshold": 1.1092032492160797,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 86.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 253.0
+            },
+            {
+              "left": 12,
+              "right": 13,
+              "feature": 2,
+              "threshold": 1.046760767698288,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 182.28571428571428
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 240.8
+            },
+            {
+              "left": 15,
+              "right": 22,
+              "feature": 2,
+              "threshold": 1.1714926958084106,
+              "value": 0.0
+            },
+            {
+              "left": 16,
+              "right": 19,
+              "feature": 8,
+              "threshold": 0.7766188085079193,
+              "value": 0.0
+            },
+            {
+              "left": 17,
+              "right": 18,
+              "feature": 0,
+              "threshold": 2.175155520439148,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 158.27450980392157
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 277.0
+            },
+            {
+              "left": 20,
+              "right": 21,
+              "feature": 3,
+              "threshold": -0.7706499695777893,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 94.5
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 217.1639344262295
+            },
+            {
+              "left": 23,
+              "right": 26,
+              "feature": 5,
+              "threshold": 1.7005642652511597,
+              "value": 0.0
+            },
+            {
+              "left": 24,
+              "right": 25,
+              "feature": 5,
+              "threshold": 0.47931213676929474,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 290.4117647058824
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 255.34782608695653
+            },
+            {
+              "left": 27,
+              "right": 28,
+              "feature": 2,
+              "threshold": 1.352920949459076,
+              "value": 0.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 186.0
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "value": 121.0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "model_id": "a7cbd7c9ca4842f7c6b201749ad9fd1a6dd0c39675b673b014778544d6951760"
+}

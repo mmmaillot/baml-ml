@@ -93,3 +93,39 @@ function TreeOracleProbe() -> int {
   oracle.trees.length()
 }
 
+
+function TinyTreeRegressor() -> TreeRegressorState {
+  TreeRegressorState { n_features: 1, nodes: [
+    TreeRegressorNode { left: 1, right: 2, feature: 0, threshold: 1.0, value: 0.0 },
+    TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 10.0 },
+    TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 20.0 }
+  ] }
+}
+
+test "tree_regressor_float32_ties_overflow_and_state" {
+  let r = TreeRegressorPredictCore([[0.0],[1.0],[1.0000000596046448],[1.000000059604645]], TinyTreeRegressor(), true);
+  assert.equal(r.values, [10.0, 10.0, 10.0, 20.0])
+  assert.equal(r.leaves, [1, 1, 1, 2])
+  assert.equal(r.paths, [[0,1],[0,1],[0,1],[0,2]])
+  let nocap = TreeRegressorPredictCore([[2.0]], TinyTreeRegressor(), false);
+  assert.equal(nocap.values, [20.0])
+  assert.equal(nocap.paths, [])
+  let overflow: TreeRegressorBatchResult? = TreeRegressorPredictCore([[1e40]], TinyTreeRegressor(), false) catch_all (e) { _ => null };
+  let nan: TreeRegressorBatchResult? = TreeRegressorPredictCore([[float.nan()]], TinyTreeRegressor(), false) catch_all (e) { _ => null };
+  let wide: TreeRegressorBatchResult? = TreeRegressorPredictCore([[1.0, 2.0]], TinyTreeRegressor(), false) catch_all (e) { _ => null };
+  assert.equal(overflow, null)
+  assert.equal(nan, null)
+  assert.equal(wide, null)
+  let a = TinyTreeRegressor();
+  a.nodes[0].left = 0;
+  assert.equal(TreeRegressorStateError(a), "tree: invalid child edge")
+  let b = TinyTreeRegressor();
+  b.nodes[1].feature = 0;
+  assert.equal(TreeRegressorStateError(b), "tree: malformed leaf")
+  let c = TinyTreeRegressor();
+  c.nodes[0].feature = 5;
+  assert.equal(TreeRegressorStateError(c), "tree: malformed split")
+  let d = TinyTreeRegressor();
+  d.nodes[0].threshold = float.nan();
+  assert.equal(TreeRegressorStateError(d), "tree: malformed split")
+}

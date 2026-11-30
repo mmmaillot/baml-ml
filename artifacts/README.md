@@ -60,7 +60,14 @@ from the same revision, so artifacts and binaries are regenerated together.
   labels match exactly and probabilities follow the operator contract);
   `DecisionTreeClassifier`; `RandomForestClassifier` and
   `ExtraTreesClassifier` under the `random_forest_classifier` operator
-  (arithmetic-mean leaf probabilities in estimator order). All classifiers
+  (arithmetic-mean leaf probabilities in estimator order); single-output
+  `DecisionTreeRegressor` under the `decision_tree_regressor` operator and
+  `RandomForestRegressor` / `ExtraTreesRegressor` under the
+  `random_forest_regressor` operator (flat node arrays with a scalar finite
+  leaf `value`, the same binary32 threshold rounding, and a sequential
+  arithmetic mean of per-tree leaf values in estimator order; multi-output
+  trees/forests and non-finite leaves are rejected, `predict` returns values
+  and `predict-proba` is rejected on regression kinds). All classifiers
   (`LogisticRegression`, `DecisionTreeClassifier`, `RandomForestClassifier`,
   `ExtraTreesClassifier`) accept sorted unique `int[]` or `string[]` class
   labels; mixed-type, duplicate, unsorted, empty, boolean/float class arrays
@@ -127,7 +134,9 @@ chain. Each executed step emits a semantic span tagged with
 (`ObservedImputeStep`, `ObservedScaleStep`, `ObservedOneHotEncode`,
 `ObservedOrdinalEncode`, `ObservedColumnTransformer` with
 `ObservedColumnTransformerBranch` children);
-forests emit `ObservedForestTraversal`. `Adaptive` fires `missing_input` on
+classifier forests emit `ObservedForestTraversal`, regression trees/forests
+emit `ObservedTreeRegression` / `ObservedForestRegression` (per-row leaf IDs
+and per-tree leaf values in `Full`). `Adaptive` fires `missing_input` on
 null numeric or categorical cells and skips `extreme_zscore` without a scaler
 step. `BatchOutput` (`schema_version = 1`) and `ShadowOutput` are unchanged wire
 contracts. See the

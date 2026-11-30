@@ -30,8 +30,8 @@ from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler, Ma
 from sklearn.feature_selection import VarianceThreshold, SelectKBest, f_classif
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LinearRegression, LogisticRegression
-from sklearn.tree import DecisionTreeClassifier
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor, ExtraTreesRegressor
 
 assert sklearn.__version__ == "1.8.0", sklearn.__version__
 
@@ -572,6 +572,18 @@ def build_fixtures():
     str_bin = make_pipeline(SimpleImputer(), StandardScaler(),
                             LogisticRegression(max_iter=300)).fit(xi[mask], ybin_str)
     fixtures["v3-strlabels-binary-logreg"] = (str_bin, IRIS_FEATURES, None, iris_rows)
+
+    # #102: regression trees and forests (DecisionTreeRegressor,
+    # RandomForestRegressor, ExtraTreesRegressor) on diabetes.
+    tree_reg = make_pipeline(SimpleImputer(strategy="mean"),
+                             DecisionTreeRegressor(max_depth=3, random_state=42)).fit(xd2, yd2)
+    fixtures["v3-tree-regressor"] = (tree_reg, DIABETES_FEATURES, None, diab_rows)
+    forest_reg = make_pipeline(SimpleImputer(), StandardScaler(),
+                               RandomForestRegressor(n_estimators=8, max_depth=4, random_state=42)).fit(xd2, yd2)
+    fixtures["v3-forest-regressor"] = (forest_reg, DIABETES_FEATURES, None, diab_rows)
+    et_reg = make_pipeline(SimpleImputer(strategy="mean"),
+                           ExtraTreesRegressor(n_estimators=6, max_depth=4, random_state=0)).fit(xd2, yd2)
+    fixtures["v3-extratrees-regressor"] = (et_reg, DIABETES_FEATURES, None, diab_rows)
     return fixtures
 
 

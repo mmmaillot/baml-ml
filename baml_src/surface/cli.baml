@@ -112,7 +112,7 @@ function RunPipelineBatch(raw_model: string, raw_input: string, operation: Opera
   }
   let r = m.predict(execution, input.features);
   FailOnHandleError(r.ok, r.error);
-  if (a.estimator.kind == "linear") {
+  if (!IsClassifierKind(a.estimator.kind)) {
     let no_classes: int[] = [];
     return BatchOutputOf(a.model_id, a.estimator.kind, operation, no_classes, r.values);
   }

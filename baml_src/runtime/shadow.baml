@@ -47,7 +47,7 @@ function CheckShadowCompatibility(
             message: "shadow: models must have the same estimator kind",
         };
     }
-    if (operation == Operation.PredictProba && champion.estimator_kind == "linear") {
+    if (operation == Operation.PredictProba && !IsClassifierKind(champion.estimator_kind)) {
         throw baml.errors.InvalidArgument {
             message: "shadow: predict-proba requires a classifier",
         };
@@ -93,7 +93,7 @@ function ShadowResult(
         champion_model_id: champion.model_id,
         challenger_model_id: challenger.model_id,
         classes: champion.classes,
-        predictions: result.for_operation(operation, champion.estimator_kind != "linear"),
+        predictions: result.for_operation(operation, IsClassifierKind(champion.estimator_kind)),
         summary: summary,
     }
 }

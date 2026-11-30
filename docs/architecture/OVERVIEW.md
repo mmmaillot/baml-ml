@@ -38,7 +38,9 @@ runs inside the BAML runtime. Supported terminal estimators: linear
 (`LinearRegression`, `Ridge`, `Lasso`, `ElasticNet`, `SGDRegressor`,
 `HuberRegressor`, `LinearSVR`), logistic (`LogisticRegression`,
 `SGDClassifier(loss="log_loss")`), trees/forests (`DecisionTreeClassifier`,
-`RandomForestClassifier`, `ExtraTreesClassifier`); exact scope and rejection
+`RandomForestClassifier`, `ExtraTreesClassifier`, and regression
+`DecisionTreeRegressor`, `RandomForestRegressor`, `ExtraTreesRegressor`);
+exact scope and rejection
 rules live in [artifacts/README.md](../../artifacts/README.md).
 
 ## 2. Non-negotiable invariants

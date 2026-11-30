@@ -12,8 +12,8 @@ from sklearn.linear_model import (
     SGDRegressor,
 )
 from sklearn.svm import LinearSVR
-from sklearn.tree import DecisionTreeClassifier, ExtraTreeClassifier
-from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
+from sklearn.tree import DecisionTreeClassifier, ExtraTreeClassifier, DecisionTreeRegressor, ExtraTreeRegressor
+from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier, ExtraTreesRegressor, RandomForestRegressor
 
 from .common import _finite
 
@@ -166,6 +166,64 @@ def _export_extra_trees(model, n):
     return _export_forest(model, n, ExtraTreeClassifier)
 
 
+def _tree_reg_nodes(tree):
+    """Flat regression-tree node array: scalar finite leaf value per leaf."""
+    if tree.value.shape[1:] != (1, 1):
+        raise ValueError("only single-output regression trees supported")
+    nodes = []
+    for i in range(tree.node_count):
+        left, right = int(tree.children_left[i]), int(tree.children_right[i])
+        leaf = left == right == -1
+        value = float(tree.value[i, 0, 0]) if leaf else 0.0
+        if leaf and not np.isfinite(value):
+            raise ValueError("nonfinite leaf value")
+        threshold = float(tree.threshold[i])
+        if not np.isfinite(threshold):
+            raise ValueError("nonfinite split threshold")
+        nodes.append(dict(left=left, right=right, feature=int(tree.feature[i]),
+                          threshold=threshold, value=value))
+    return nodes
+
+
+def _export_tree_regressor(model, n):
+    if model.n_outputs_ != 1:
+        raise ValueError("only single-output regression trees supported")
+    return dict(
+        kind="decision_tree_regressor",
+        n_features_in=n,
+        state=dict(nodes=_tree_reg_nodes(model.tree_)),
+    )
+
+
+def _export_forest_regressor(model, n, base_type):
+    if model.n_outputs_ != 1:
+        raise ValueError("only single-output forests supported")
+    if len(model.estimators_) < 1:
+        raise ValueError("fitted forest has no estimators")
+    trees = []
+    for est in model.estimators_:
+        if type(est) is not base_type or est.n_outputs_ != 1:
+            raise ValueError("unsupported forest base estimator")
+        if est.n_features_in_ != n or est.tree_.n_features != n:
+            raise ValueError("unsupported dimensionality change")
+        if est.tree_.value.shape != (est.tree_.node_count, 1, 1):
+            raise ValueError("base estimator leaf dimensions differ from the forest")
+        trees.append(dict(n_features=n, nodes=_tree_reg_nodes(est.tree_)))
+    return dict(
+        kind="random_forest_regressor",
+        n_features_in=n,
+        state=dict(trees=trees),
+    )
+
+
+def _export_random_forest_regressor(model, n):
+    return _export_forest_regressor(model, n, DecisionTreeRegressor)
+
+
+def _export_extra_trees_regressor(model, n):
+    return _export_forest_regressor(model, n, ExtraTreeRegressor)
+
+
 # Explicit terminal-estimator dispatch registry: type -> exporter.
 ESTIMATOR_EXPORTERS = {
     LinearRegression: _export_linear,
@@ -180,6 +238,9 @@ ESTIMATOR_EXPORTERS = {
     DecisionTreeClassifier: _export_decision_tree,
     RandomForestClassifier: _export_random_forest,
     ExtraTreesClassifier: _export_extra_trees,
+    DecisionTreeRegressor: _export_tree_regressor,
+    RandomForestRegressor: _export_random_forest_regressor,
+    ExtraTreesRegressor: _export_extra_trees_regressor,
 }
 
 

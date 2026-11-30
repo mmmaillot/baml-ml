@@ -108,6 +108,8 @@ def load_fixture(rel: str) -> dict:
 BASES = [
     {"id": "hetero-logreg", "file": "../fixtures/v3/v3-ct-hetero-logreg.json"},
     {"id": "forest", "file": "../fixtures/v3/v3-forest-impute-scale.json"},
+    {"id": "tree-regressor", "file": "../fixtures/v3/v3-tree-regressor.json"},
+    {"id": "forest-regressor", "file": "../fixtures/v3/v3-forest-regressor.json"},
     {"id": "synthetic", "file": "bases/synthetic.json"},
 ]
 
@@ -403,6 +405,95 @@ def mutations():
         "artifact: invalid binary dimensions")
     mut("classes-duplicate-strings", "hetero-logreg", lambda d: set_classes(d, ["a", "a"]),
         "artifact: invalid binary dimensions")
+
+    # #102: regression trees/forests. Wire strictness at every tree level,
+    # kind/state mismatches, and semantic node-topology errors. Regression
+    # leaf nodes carry "value" (not "probabilities").
+    def reg_leaf(d, tree_nodes):
+        for node in tree_nodes:
+            if node["left"] == -1:
+                return node
+        raise AssertionError("no leaf node")
+
+    def tree_reg_node_bogus(d):
+        d["estimator"]["state"]["nodes"][0]["bogus"] = 1
+
+    mut("tree-reg-node-unexpected-field", "tree-regressor", tree_reg_node_bogus,
+        "artifact: unexpected field 'bogus' in tree node")
+
+    def tree_reg_leaf_probabilities(d):
+        node = reg_leaf(d, d["estimator"]["state"]["nodes"])
+        node["probabilities"] = node.pop("value")
+
+    mut("tree-reg-leaf-probabilities", "tree-regressor", tree_reg_leaf_probabilities,
+        "artifact: unexpected field 'probabilities' in tree node")
+
+    def tree_reg_missing_nodes(d):
+        del d["estimator"]["state"]["nodes"]
+
+    mut("tree-reg-missing-nodes", "tree-regressor", tree_reg_missing_nodes,
+        "artifact: missing field 'nodes' in regression tree state")
+
+    def tree_reg_kind_mismatch(d):
+        d["estimator"]["kind"] = "random_forest_regressor"
+
+    mut("tree-reg-kind-state-mismatch", "tree-regressor", tree_reg_kind_mismatch,
+        "artifact: estimator kind/state mismatch")
+
+    def tree_reg_leaf_bad_sentinel(d):
+        reg_leaf(d, d["estimator"]["state"]["nodes"])["feature"] = 0
+
+    mut("tree-reg-leaf-bad-sentinel", "tree-regressor", tree_reg_leaf_bad_sentinel,
+        "tree: malformed leaf")
+
+    def tree_reg_split_out_of_range(d):
+        d["estimator"]["state"]["nodes"][0]["feature"] = 999
+
+    mut("tree-reg-split-out-of-range", "tree-regressor", tree_reg_split_out_of_range,
+        "tree: malformed split")
+
+    def tree_reg_bad_child_edge(d):
+        d["estimator"]["state"]["nodes"][0]["left"] = 0
+
+    mut("tree-reg-bad-child-edge", "tree-regressor", tree_reg_bad_child_edge,
+        "tree: invalid child edge")
+
+    def forest_reg_tree_bogus(d):
+        d["estimator"]["state"]["trees"][0]["bogus"] = 1
+
+    mut("forest-reg-tree-unexpected-field", "forest-regressor", forest_reg_tree_bogus,
+        "artifact: unexpected field 'bogus' in forest tree")
+
+    def forest_reg_tree_missing_nodes(d):
+        del d["estimator"]["state"]["trees"][0]["nodes"]
+
+    mut("forest-reg-tree-missing-nodes", "forest-regressor", forest_reg_tree_missing_nodes,
+        "artifact: missing field 'nodes' in forest tree")
+
+    def forest_reg_node_probabilities(d):
+        node = reg_leaf(d, d["estimator"]["state"]["trees"][0]["nodes"])
+        node["probabilities"] = node.pop("value")
+
+    mut("forest-reg-node-probabilities", "forest-regressor", forest_reg_node_probabilities,
+        "artifact: unexpected field 'probabilities' in tree node")
+
+    def forest_reg_missing_trees(d):
+        del d["estimator"]["state"]["trees"]
+
+    mut("forest-reg-missing-trees", "forest-regressor", forest_reg_missing_trees,
+        "artifact: missing field 'trees' in regression forest state")
+
+    def forest_reg_tree_dim_mismatch(d):
+        d["estimator"]["state"]["trees"][0]["n_features"] = 999
+
+    mut("forest-reg-tree-dim-mismatch", "forest-regressor", forest_reg_tree_dim_mismatch,
+        "forest: tree 0 dimensions differ from the forest")
+
+    def forest_reg_kind_mismatch(d):
+        d["estimator"]["kind"] = "decision_tree_regressor"
+
+    mut("forest-reg-kind-state-mismatch", "forest-regressor", forest_reg_kind_mismatch,
+        "artifact: estimator kind/state mismatch")
 
 
 def main():
