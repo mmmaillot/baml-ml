@@ -43,7 +43,25 @@ class ForestRegressorWireState {
   trees TreeRegressorState[]
 }
 
-type EstimatorState = LinearState | LogisticState | TreeState | ForestState | TreeRegressorWireState | ForestRegressorWireState
+// Gradient boosting wire states: init holds the constant raw prior (length 1
+// for regression/binary classification, K for multiclass); stages carries the
+// per-stage regression trees (one per stage for regression/binary, K per stage
+// for multiclass). Top-level n_features stays on the estimator header.
+
+class GBRegressorWireState {
+  init float[]
+  learning_rate float
+  stages TreeRegressorState[]
+}
+
+class GBClassifierWireState {
+  init float[]
+  learning_rate float
+  classes ClassList
+  stages TreeRegressorState[][]
+}
+
+type EstimatorState = LinearState | LogisticState | TreeState | ForestState | TreeRegressorWireState | ForestRegressorWireState | GBRegressorWireState | GBClassifierWireState
 
 
 // Atomic (non-recursive) step payloads allowed inside a column transformer
@@ -89,7 +107,7 @@ class PipelineStep {
 
 
 class PipelineEstimator {
-  kind string // "linear" | "logistic_binary" | "logistic_multinomial" | "decision_tree_classifier" | "random_forest_classifier" | "decision_tree_regressor" | "random_forest_regressor"
+  kind string // "linear" | "logistic_binary" | "logistic_multinomial" | "decision_tree_classifier" | "random_forest_classifier" | "decision_tree_regressor" | "random_forest_regressor" | "gradient_boosting_regressor" | "gradient_boosting_classifier"
   n_features_in int
   state EstimatorState
 }

@@ -19,7 +19,7 @@ context and evidence live in the sibling ADRs (`inference-first.md`,
     │            policy.baml, estimator_spans.baml, pipeline_spans.baml
     ▼
  contracts/      data-only JSON schemas + static validation, no tracing
-    │            invariants.baml, pipeline.baml, pipeline_validation.baml (canonical pipeline contract)
+    │            invariants.baml, pipeline.baml, pipeline_validation.baml, artifact_wire.baml, estimator_wire.baml, estimator_validation.baml (canonical pipeline contract)
     ▼
  kernels/        pure math and tabular transforms, no tracing
                  primitives.baml, tabular.baml, imputer/scaler/affine/selector/one_hot/
@@ -39,7 +39,8 @@ runs inside the BAML runtime. Supported terminal estimators: linear
 `HuberRegressor`, `LinearSVR`), logistic (`LogisticRegression`,
 `SGDClassifier(loss="log_loss")`), trees/forests (`DecisionTreeClassifier`,
 `RandomForestClassifier`, `ExtraTreesClassifier`, and regression
-`DecisionTreeRegressor`, `RandomForestRegressor`, `ExtraTreesRegressor`);
+`DecisionTreeRegressor`, `RandomForestRegressor`, `ExtraTreesRegressor`),
+gradient boosting (`GradientBoostingRegressor`, `GradientBoostingClassifier`);
 exact scope and rejection
 rules live in [artifacts/README.md](../../artifacts/README.md).
 
@@ -88,7 +89,7 @@ rules live in [artifacts/README.md](../../artifacts/README.md).
    `ColumnTransformer` branch), and extend `artifacts/check_export.py`
    (positive case, rejection cases, oracle fixture if numerical).
 2. **Contract**: add the step kind to `contracts/pipeline.baml` /
-   `pipeline_validation.baml` (fields, per-step `n_features_in/out` chain
+   `pipeline_validation.baml` / `estimator_validation.baml` (fields, per-step `n_features_in/out` chain
    validation) and a mutation set to `artifacts/conformance/`.
 3. **Kernel**: implement the pure transform in `kernels/` (trace-free), taking
    and returning `TabularBatch` when it sits inside a pipeline.
@@ -107,7 +108,7 @@ rules live in [artifacts/README.md](../../artifacts/README.md).
    fitted state and prediction semantics. Add coverage in `check_export.py`
    and an oracle fixture in `artifacts/generate_fixtures.py`.
 2. **New operations**: extend `contracts/pipeline.baml` and
-   `pipeline_validation.baml` with fitted-state validation. Add a trace-free
+   `estimator_validation.baml` / `estimator_wire.baml` with fitted-state validation. Add a trace-free
    kernel and conformance mutations.
 3. **Execution and observability**: dispatch a new kind in
    `RunPipelineEstimator` in `observability/pipeline_spans.baml`, and put

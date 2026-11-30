@@ -67,7 +67,15 @@ from the same revision, so artifacts and binaries are regenerated together.
   leaf `value`, the same binary32 threshold rounding, and a sequential
   arithmetic mean of per-tree leaf values in estimator order; multi-output
   trees/forests and non-finite leaves are rejected, `predict` returns values
-  and `predict-proba` is rejected on regression kinds). All classifiers
+  and `predict-proba` is rejected on regression kinds); gradient boosting:
+  `GradientBoostingRegressor` (`gradient_boosting_regressor`, `init` holds the
+  constant raw prior, one regression tree per `stages` entry) and
+  `GradientBoostingClassifier` (`gradient_boosting_classifier`, binary with 1
+  tree per stage + stable sigmoid, multiclass with K trees per stage + stable
+  softmax; only `loss="squared_error"` / `loss="log_loss"`, constant
+  `DummyRegressor`/`DummyClassifier` or `"zero"` priors, finite positive
+  `learning_rate`, single-output; per-stage cumulative raw scores are captured
+  in `Full`). All classifiers
   (`LogisticRegression`, `DecisionTreeClassifier`, `RandomForestClassifier`,
   `ExtraTreesClassifier`) accept sorted unique `int[]` or `string[]` class
   labels; mixed-type, duplicate, unsorted, empty, boolean/float class arrays
@@ -136,7 +144,9 @@ chain. Each executed step emits a semantic span tagged with
 `ObservedColumnTransformerBranch` children);
 classifier forests emit `ObservedForestTraversal`, regression trees/forests
 emit `ObservedTreeRegression` / `ObservedForestRegression` (per-row leaf IDs
-and per-tree leaf values in `Full`). `Adaptive` fires `missing_input` on
+and per-tree leaf values in `Full`), gradient boosting emits
+`ObservedGradientBoostingRegression` / `ObservedGradientBoostingClassification`
+(one batch span per ensemble, per-row per-stage cumulative raw scores in `Full`). `Adaptive` fires `missing_input` on
 null numeric or categorical cells and skips `extreme_zscore` without a scaler
 step. `BatchOutput` (`schema_version = 1`) and `ShadowOutput` are unchanged wire
 contracts. See the

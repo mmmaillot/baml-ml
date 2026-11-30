@@ -13,7 +13,15 @@ from sklearn.linear_model import (
 )
 from sklearn.svm import LinearSVR
 from sklearn.tree import DecisionTreeClassifier, ExtraTreeClassifier, DecisionTreeRegressor, ExtraTreeRegressor
-from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier, ExtraTreesRegressor, RandomForestRegressor
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    RandomForestClassifier,
+    ExtraTreesRegressor,
+    RandomForestRegressor,
+    GradientBoostingClassifier,
+    GradientBoostingRegressor,
+)
+from sklearn.dummy import DummyClassifier, DummyRegressor
 
 from .common import _finite
 
@@ -224,6 +232,87 @@ def _export_extra_trees_regressor(model, n):
     return _export_forest_regressor(model, n, ExtraTreeRegressor)
 
 
+def _gb_raw_init(model, n, raw_width):
+    """Constant raw prior, exactly as sklearn 1.8.0 _init_raw_predictions:
+    identity link for the regressor prior, logit of the positive-class
+    probability for binary log_loss, centered log-priors for multiclass."""
+    if isinstance(model.init_, str):
+        if model.init_ != "zero":
+            raise ValueError("unsupported init")
+        return [0.0] * raw_width
+    x0 = np.zeros((1, n), dtype=np.float32)
+    if isinstance(model, GradientBoostingClassifier):
+        if not isinstance(model.init_, DummyClassifier):
+            raise ValueError("only constant DummyClassifier/'zero' priors are supported as init")
+        p = np.asarray(model.init_.predict_proba(x0)[0], dtype=np.float64)
+        eps = np.finfo(np.float64).eps
+        p = np.clip(p, eps, 1.0 - eps)
+        if raw_width == 1:
+            return [float(np.log(p[1] / (1.0 - p[1])))]
+        lp = np.log(p)
+        return [float(v) for v in (lp - lp.mean())]
+    if not isinstance(model.init_, DummyRegressor):
+        raise ValueError("only constant DummyRegressor/'zero' priors are supported as init")
+    c = np.asarray(model.init_.predict(x0), dtype=np.float64).ravel()
+    if c.shape != (1,) or not np.isfinite(c[0]):
+        raise ValueError("non-finite or non-scalar init prior")
+    return [float(c[0])]
+
+
+def _gb_stage_trees(model, n, raw_width):
+    stages = model.estimators_
+    if stages.ndim != 2 or stages.shape[0] < 1 or stages.shape[1] != raw_width:
+        raise ValueError("unsupported boosting stage layout")
+    out = []
+    for s in range(stages.shape[0]):
+        stage = []
+        for j in range(raw_width):
+            est = stages[s, j]
+            if type(est) is not DecisionTreeRegressor or est.n_features_in_ != n or est.tree_.n_features != n:
+                raise ValueError("unsupported boosting stage estimator")
+            stage.append(dict(n_features=n, nodes=_tree_reg_nodes(est.tree_)))
+        out.append(stage)
+    return out
+
+
+def _gb_learning_rate(model):
+    lr = float(model.learning_rate)
+    if not np.isfinite(lr) or lr <= 0.0:
+        raise ValueError("invalid learning_rate")
+    return lr
+
+
+def _export_gradient_boosting_regressor(model, n):
+    if model.loss != "squared_error":
+        raise ValueError("only loss='squared_error' is supported")
+    stages = _gb_stage_trees(model, n, 1)
+    return dict(
+        kind="gradient_boosting_regressor",
+        n_features_in=n,
+        state=dict(
+            init=_gb_raw_init(model, n, 1),
+            learning_rate=_gb_learning_rate(model),
+            stages=[stage[0] for stage in stages],
+        ),
+    )
+
+
+def _export_gradient_boosting_classifier(model, n):
+    if model.loss != "log_loss":
+        raise ValueError("only loss='log_loss' is supported")
+    raw_width = 1 if model.n_classes_ == 2 else model.n_classes_
+    return dict(
+        kind="gradient_boosting_classifier",
+        n_features_in=n,
+        state=dict(
+            init=_gb_raw_init(model, n, raw_width),
+            learning_rate=_gb_learning_rate(model),
+            classes=_classes(model),
+            stages=_gb_stage_trees(model, n, raw_width),
+        ),
+    )
+
+
 # Explicit terminal-estimator dispatch registry: type -> exporter.
 ESTIMATOR_EXPORTERS = {
     LinearRegression: _export_linear,
@@ -241,6 +330,8 @@ ESTIMATOR_EXPORTERS = {
     DecisionTreeRegressor: _export_tree_regressor,
     RandomForestRegressor: _export_random_forest_regressor,
     ExtraTreesRegressor: _export_extra_trees_regressor,
+    GradientBoostingRegressor: _export_gradient_boosting_regressor,
+    GradientBoostingClassifier: _export_gradient_boosting_classifier,
 }
 
 

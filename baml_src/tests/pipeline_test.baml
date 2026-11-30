@@ -32,7 +32,8 @@ function PipelineNames() -> string[] {
    "v3-strimpute-ordinal-logreg", "v3-ordinal-missing-sentinel",
    "v3-ct-ordinal-tree", "v3-ct-ordinal-forest",
    "v3-strlabels-logreg", "v3-strlabels-tree", "v3-strlabels-forest", "v3-strlabels-binary-logreg",
-   "v3-tree-regressor", "v3-forest-regressor", "v3-extratrees-regressor"]
+   "v3-tree-regressor", "v3-forest-regressor", "v3-extratrees-regressor",
+   "v3-gb-regressor", "v3-gb-binary", "v3-gb-multiclass"]
 }
 
 function Near(a: float, b: float) -> bool { Abs(a - b) < 1e-9 }
@@ -409,4 +410,76 @@ test "v3_regression_tree_forest_malformed_states_rejected" {
   assert.is_true(PipelineLoadFails(baml.json.stringify(f2)));
   let forest_wrong = forest.split("\"value\":").join("\"probabilities\":");
   assert.is_true(Contains(ArtifactLoadError(forest_wrong), "in tree node"));
+}
+
+test "v3_gradient_boosting_load_predict_and_reject_proba_on_regressor" {
+  // Regressor: predict returns values, predict-proba is rejected, no classes.
+  let o = PipelineOracle()["v3-gb-regressor"];
+  let m = LoadPipelineModel("artifacts/fixtures/v3/v3-gb-regressor.json");
+  let cells = BatchCells(o.input);
+  let r = m.predict(cells, o.input.features);
+  assert.is_true(r.ok)
+  assert.is_true(r.values.length() > 0)
+  assert.equal(m.predict_proba(cells, o.input.features).error, "predict-proba requires a classifier estimator")
+  let cls = m.classes;
+  assert.is_true(cls is int[] && cls.length() == 0)
+  // Classifiers: predict + predict-proba with classes.
+  let ob = PipelineOracle()["v3-gb-binary"];
+  let mb = LoadPipelineModel("artifacts/fixtures/v3/v3-gb-binary.json");
+  assert.is_true(mb.predict(BatchCells(ob.input), ob.input.features).ok)
+  assert.is_true(mb.predict_proba(BatchCells(ob.input), ob.input.features).ok)
+  let cb = mb.classes;
+  assert.is_true(cb is int[] && cb.length() == 2)
+}
+
+test "v3_gradient_boosting_malformed_states_rejected" {
+  let reg = PipelineFixture("v3-gb-regressor");
+  assert.equal(PipelineArtifactError(DecodePipelineArtifact(reg)), "");
+  // Kind/state mismatch at load.
+  let a = DecodePipelineArtifact(reg);
+  a.estimator.kind = "gradient_boosting_classifier";
+  assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
+  a = DecodePipelineArtifact(reg);
+  a.estimator.kind = "random_forest_regressor";
+  assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
+  // Wire: missing/extra state fields and stage-tree leaf keys.
+  assert.is_true(Contains(ArtifactLoadError(reg.split("\"learning_rate\":").join("\"lr\":")), "in boosting regressor state"))
+  let wrong_leaf = reg.split("\"value\":").join("\"probabilities\":");
+  assert.is_true(Contains(ArtifactLoadError(wrong_leaf), "in tree node"));
+  // Semantic (in-memory): non-positive learning rate, init width, stage tree
+  // dimension mismatch, malformed stage leaf.
+  a = DecodePipelineArtifact(reg);
+  let st = a.estimator.state;
+  if (st is GBRegressorWireState) { st.learning_rate = 0.0; }
+  assert.equal(PipelineArtifactError(a), "boosting: invalid dimensions");
+  a = DecodePipelineArtifact(reg);
+  let st2 = a.estimator.state;
+  if (st2 is GBRegressorWireState) { st2.init = [1.0, 2.0]; }
+  assert.equal(PipelineArtifactError(a), "boosting: invalid dimensions");
+  a = DecodePipelineArtifact(reg);
+  let st3 = a.estimator.state;
+  if (st3 is GBRegressorWireState) { st3.stages[0].n_features = 99; }
+  assert.equal(PipelineArtifactError(a), "boosting: stage 0 dimensions differ");
+  a = DecodePipelineArtifact(reg);
+  let st4 = a.estimator.state;
+  if (st4 is GBRegressorWireState) {
+    for (let i = 0; i < st4.stages[0].nodes.length(); i += 1) {
+      if (st4.stages[0].nodes[i].left == -1) { st4.stages[0].nodes[i].value = float.inf(); }
+    }
+  }
+  assert.equal(PipelineArtifactError(a), "boosting: stage 0: tree: malformed leaf");
+  // Classifier: stage tree count must match the prior width; classes validated.
+  let cls = PipelineFixture("v3-gb-multiclass");
+  assert.equal(PipelineArtifactError(DecodePipelineArtifact(cls)), "");
+  let c1 = DecodePipelineArtifact(cls);
+  let cs1 = c1.estimator.state;
+  if (cs1 is GBClassifierWireState) { cs1.stages[0] = [cs1.stages[0][0]]; }
+  assert.equal(PipelineArtifactError(c1), "boosting: stage 0 tree count differs from the prior width");
+  let c2 = DecodePipelineArtifact(cls);
+  let cs2 = c2.estimator.state;
+  if (cs2 is GBClassifierWireState) { cs2.classes = [2, 1, 0]; }
+  assert.equal(PipelineArtifactError(c2), "boosting: invalid dimensions");
+  let c3 = DecodePipelineArtifact(cls);
+  c3.estimator.kind = "gradient_boosting_regressor";
+  assert.is_true(PipelineLoadFails(baml.json.stringify(c3)));
 }

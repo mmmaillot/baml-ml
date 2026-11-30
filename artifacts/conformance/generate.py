@@ -110,6 +110,8 @@ BASES = [
     {"id": "forest", "file": "../fixtures/v3/v3-forest-impute-scale.json"},
     {"id": "tree-regressor", "file": "../fixtures/v3/v3-tree-regressor.json"},
     {"id": "forest-regressor", "file": "../fixtures/v3/v3-forest-regressor.json"},
+    {"id": "gb-regressor", "file": "../fixtures/v3/v3-gb-regressor.json"},
+    {"id": "gb-multiclass", "file": "../fixtures/v3/v3-gb-multiclass.json"},
     {"id": "synthetic", "file": "bases/synthetic.json"},
 ]
 
@@ -493,6 +495,55 @@ def mutations():
         d["estimator"]["kind"] = "decision_tree_regressor"
 
     mut("forest-reg-kind-state-mismatch", "forest-regressor", forest_reg_kind_mismatch,
+        "artifact: estimator kind/state mismatch")
+
+    # #103: gradient boosting negative conformance — wire fields, stage trees,
+    # kind/state mismatches, and semantic prior/learning-rate/dimension errors.
+    mut("gb-reg-missing-init", "gb-regressor", lambda d: d["estimator"]["state"].pop("init"),
+        "artifact: missing field 'init' in boosting regressor state")
+    mut("gb-reg-unexpected-field", "gb-regressor", lambda d: d["estimator"]["state"].update(bogus=1),
+        "artifact: unexpected field 'bogus' in boosting regressor state")
+    mut("gb-reg-lr-zero", "gb-regressor", lambda d: d["estimator"]["state"].update(learning_rate=0.0),
+        "boosting: invalid dimensions")
+    mut("gb-reg-init-width", "gb-regressor", lambda d: d["estimator"]["state"].update(init=[0.0, 1.0]),
+        "boosting: invalid dimensions")
+    mut("gb-reg-stages-empty", "gb-regressor", lambda d: d["estimator"]["state"].update(stages=[]),
+        "boosting: invalid dimensions")
+
+    def gb_reg_stage_bogus(d):
+        d["estimator"]["state"]["stages"][0]["bogus"] = 1
+
+    mut("gb-reg-stage-tree-unexpected-field", "gb-regressor", gb_reg_stage_bogus,
+        "artifact: unexpected field 'bogus' in boosting stage tree")
+    mut("gb-reg-stage-missing-nodes", "gb-regressor",
+        lambda d: d["estimator"]["state"]["stages"][0].pop("nodes"),
+        "artifact: missing field 'nodes' in boosting stage tree")
+
+    def gb_reg_leaf_probabilities(d):
+        node = reg_leaf(d, d["estimator"]["state"]["stages"][0]["nodes"])
+        node["probabilities"] = node.pop("value")
+
+    mut("gb-reg-leaf-probabilities", "gb-regressor", gb_reg_leaf_probabilities,
+        "artifact: unexpected field 'probabilities' in tree node")
+    mut("gb-reg-stage-dim-mismatch", "gb-regressor",
+        lambda d: d["estimator"]["state"]["stages"][0].update(n_features=999),
+        "boosting: stage 0 dimensions differ")
+    mut("gb-reg-kind-state-mismatch", "gb-regressor",
+        lambda d: d["estimator"].update(kind="random_forest_regressor"),
+        "artifact: estimator kind/state mismatch")
+    # Removing "classes" leaves exactly the regressor state key set, so the
+    # wire check reports a kind/state mismatch.
+    mut("gb-cls-missing-classes", "gb-multiclass", lambda d: d["estimator"]["state"].pop("classes"),
+        "artifact: estimator kind/state mismatch")
+    mut("gb-cls-stage-not-array", "gb-multiclass", lambda d: d["estimator"]["state"]["stages"].__setitem__(0, {}),
+        "artifact: boosting stage must be an array of trees")
+    mut("gb-cls-stage-tree-count", "gb-multiclass",
+        lambda d: d["estimator"]["state"]["stages"].__setitem__(0, d["estimator"]["state"]["stages"][0][:1]),
+        "boosting: stage 0 tree count differs from the prior width")
+    mut("gb-cls-init-width", "gb-multiclass", lambda d: d["estimator"]["state"].update(init=[0.0]),
+        "boosting: invalid dimensions")
+    mut("gb-cls-kind-state-mismatch", "gb-multiclass",
+        lambda d: d["estimator"].update(kind="gradient_boosting_regressor"),
         "artifact: estimator kind/state mismatch")
 
 
