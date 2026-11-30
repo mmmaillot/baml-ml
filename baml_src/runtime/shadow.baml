@@ -23,6 +23,7 @@ class ShadowOutput {
     schema_version: int,
     operation: string,
     estimator_kind: string,
+    challenger_estimator_kind: string,
     champion_model_id: string,
     challenger_model_id: string,
     classes: ClassList,
@@ -42,18 +43,24 @@ function CheckShadowCompatibility(
     input: ShadowInput,
     operation: Operation,
 ) -> void {
-    if (champion.estimator_kind != challenger.estimator_kind) {
+    // Same-task compatibility: any two classifiers (matching ordered classes)
+    // or any two regressors may be compared; classifier vs regressor is not.
+    let champion_classifier = IsClassifierKind(champion.estimator_kind);
+    if (champion_classifier != IsClassifierKind(challenger.estimator_kind)) {
         throw baml.errors.InvalidArgument {
-            message: "shadow: models must have the same estimator kind",
+            message: "shadow: models must have the same task (classifier vs regressor)",
         };
     }
-    if (operation == Operation.PredictProba && !IsClassifierKind(champion.estimator_kind)) {
+    if (operation == Operation.PredictProba && !champion_classifier) {
         throw baml.errors.InvalidArgument {
             message: "shadow: predict-proba requires a classifier",
         };
     }
     if (
         LoadedFeatureError(champion.features, challenger.features) != ""
+            || LoadedFeatureError(
+                NormalizedInputKinds(champion.input_kinds, champion.features.length()),
+                NormalizedInputKinds(challenger.input_kinds, challenger.features.length())) != ""
             || LoadedFeatureError(input.features, champion.features) != ""
     ) {
         throw baml.errors.InvalidArgument {
@@ -90,6 +97,7 @@ function ShadowResult(
         schema_version: 1,
         operation: OperationName(operation),
         estimator_kind: champion.estimator_kind,
+        challenger_estimator_kind: challenger.estimator_kind,
         champion_model_id: champion.model_id,
         challenger_model_id: challenger.model_id,
         classes: champion.classes,

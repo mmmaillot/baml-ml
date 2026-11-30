@@ -83,6 +83,8 @@ function RunShadow(
             "baml_ml.champion_model_id": champion.model_id,
             "baml_ml.challenger_model_id": challenger.model_id,
             "baml_ml.estimator_kind": champion.estimator_kind,
+            "baml_ml.champion_estimator_kind": champion.estimator_kind,
+            "baml_ml.challenger_estimator_kind": challenger.estimator_kind,
             "baml_ml.operation": OperationName(op),
             "baml_ml.contract_version": 1,
         }),

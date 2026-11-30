@@ -10,6 +10,7 @@ class ExecutableModel {
     source_version: string,
     estimator_kind: string,
     features: string[],
+    input_kinds: string[],
     classes: ClassList,
     guard: SnapshotGuard,
     snapshot_fn: (trace.Options) -> void throws never,
@@ -56,6 +57,7 @@ function ExecutablePipeline(a: FittedPipelineArtifact) -> ExecutableModel {
         source_version: a.source_version,
         estimator_kind: a.estimator.kind,
         features: a.features,
+        input_kinds: a.input_kinds,
         classes: EstimatorClasses(a.estimator),
         guard: SnapshotGuard { captured: false },
         snapshot_fn: (opts: trace.Options) -> void {

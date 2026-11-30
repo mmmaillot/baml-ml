@@ -186,6 +186,17 @@ function EstimatorAcceptsMissing(kind: string) -> bool {
 }
 
 
+// An empty input_kinds array means "all numeric"; normalize before comparing
+// two artifacts so [] and explicit ["numeric", ...] stay compatible.
+
+function NormalizedInputKinds(kinds: string[], n: int) -> string[] {
+  if (kinds.length() == n) { return kinds; }
+  let out: string[] = [];
+  for (let i = 0; i < n; i += 1) { out.push("numeric"); }
+  out
+}
+
+
 function EstimatorClasses(e: PipelineEstimator) -> ClassList {
   let st = e.state;
   if (st is LogisticState) { return st.classes; }
