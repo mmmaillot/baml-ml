@@ -78,7 +78,16 @@ from the same revision, so artifacts and binaries are regenerated together.
   (`prior`/`most_frequent`/`constant`/`uniform`; `stratified` and subclasses
   are rejected, and the prior is cross-checked on two probe rows), finite
   positive `learning_rate`, single-output; per-stage cumulative raw scores are
-  captured in `Full`). All classifiers
+  captured in `Full`); histogram gradient boosting: `HistGradientBoostingRegressor`
+  (`hist_gradient_boosting_regressor`, `baseline` constant + per-stage hist
+  trees) and `HistGradientBoostingClassifier`
+  (`hist_gradient_boosting_classifier`, binary 1 tree/stage + stable sigmoid,
+  multiclass K trees/stage + softmax). Hist nodes keep float64 `threshold`
+  (no binary32 cast) and per-node `missing_go_to_left` NaN routing, so
+  0-step/imputer-free pipelines accept raw NaN cells natively (the pipeline
+  gate exempts hist kinds; `Adaptive` `missing_input` still fires on raw null
+  cells). Only `squared_error` / `log_loss`; native categorical splits and
+  interaction constraints are rejected. All classifiers
   (`LogisticRegression`, `DecisionTreeClassifier`, `RandomForestClassifier`,
   `ExtraTreesClassifier`) accept sorted unique `int[]` or `string[]` class
   labels; mixed-type, duplicate, unsorted, empty, boolean/float class arrays
@@ -149,7 +158,9 @@ classifier forests emit `ObservedForestTraversal`, regression trees/forests
 emit `ObservedTreeRegression` / `ObservedForestRegression` (per-row leaf IDs
 and per-tree leaf values in `Full`), gradient boosting emits
 `ObservedGradientBoostingRegression` / `ObservedGradientBoostingClassification`
-(one batch span per ensemble, per-row per-stage cumulative raw scores in `Full`). `Adaptive` fires `missing_input` on
+(one batch span per ensemble, per-row per-stage cumulative raw scores in `Full`),
+hist gradient boosting emits `ObservedHistGradientBoostingRegression` /
+`ObservedHistGradientBoostingClassification` (same single-batch shape). `Adaptive` fires `missing_input` on
 null numeric or categorical cells and skips `extreme_zscore` without a scaler
 step. `BatchOutput` (`schema_version = 1`) and `ShadowOutput` are unchanged wire
 contracts. See the

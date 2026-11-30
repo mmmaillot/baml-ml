@@ -173,7 +173,16 @@ function InitialPipelineBatch(cells: Cell[][], kinds: ColumnKind[]) -> TabularBa
 
 function IsClassifierKind(kind: string) -> bool {
   kind != "linear" && kind != "decision_tree_regressor" && kind != "random_forest_regressor"
-    && kind != "gradient_boosting_regressor"
+    && kind != "gradient_boosting_regressor" && kind != "hist_gradient_boosting_regressor"
+}
+
+
+// HistGradientBoosting* routes NaN natively (missing_go_to_left) without an
+// imputer, so missing cells may reach these terminal estimators directly.
+// +/-inf stays rejected at the wire for every kind.
+
+function EstimatorAcceptsMissing(kind: string) -> bool {
+  kind == "hist_gradient_boosting_regressor" || kind == "hist_gradient_boosting_classifier"
 }
 
 
@@ -183,6 +192,7 @@ function EstimatorClasses(e: PipelineEstimator) -> ClassList {
   if (st is TreeState) { return st.classes; }
   if (st is ForestState) { return st.classes; }
   if (st is GBClassifierWireState) { return st.classes; }
+  if (st is HistGBClassifierWireState) { return st.classes; }
   let empty: int[] = [];
   empty
 }

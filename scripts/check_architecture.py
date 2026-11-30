@@ -73,6 +73,8 @@ CONTRACT_SPANS = [
     "ObservedForestRegression",
     "ObservedGradientBoostingRegression",
     "ObservedGradientBoostingClassification",
+    "ObservedHistGradientBoostingRegression",
+    "ObservedHistGradientBoostingClassification",
     "RunAdaptive",
     "RunAdaptiveCells",
     "RunSelectiveModel",

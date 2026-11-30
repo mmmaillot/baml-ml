@@ -1,0 +1,40 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "age",
+    "sex",
+    "bmi",
+    "bp",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric"
+  ],
+  "steps": [],
+  "estimator": {
+    "kind": "hist_gradient_boosting_regressor",
+    "n_features_in": 10,
+    "state": {
+      "baseline": [
+        152.13348416289594
+      ],
+      "stages": []
+    }
+  },
+  "model_id": "9ca53e7ec22d5307faa9e5f84be5ca5ea54aa589dd862e52b099c2fbb55358e1"
+}

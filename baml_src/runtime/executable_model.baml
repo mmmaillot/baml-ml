@@ -88,7 +88,7 @@ function ExecutablePipeline(a: FittedPipelineArtifact) -> ExecutableModel {
             let opts = ObservationOptions(mode);
             let exec = PipelineExecution { z_abs_max: null, collect: signals != null };
             let out = RunPipelineSteps(batch, a, opts, exec);
-            let x = PipelineEstimatorMatrix(out);
+            let x = PipelineEstimatorMatrix(out, EstimatorAcceptsMissing(a.estimator.kind));
             let is_classifier = IsClassifierKind(a.estimator.kind);
             let run = RunPipelineEstimator(x, a, operation, mode == ObservationMode.Full, signals != null, opts);
             if (signals != null) {

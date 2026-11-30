@@ -33,7 +33,8 @@ function PipelineNames() -> string[] {
    "v3-ct-ordinal-tree", "v3-ct-ordinal-forest",
    "v3-strlabels-logreg", "v3-strlabels-tree", "v3-strlabels-forest", "v3-strlabels-binary-logreg",
    "v3-tree-regressor", "v3-forest-regressor", "v3-extratrees-regressor",
-   "v3-gb-regressor", "v3-gb-binary", "v3-gb-multiclass"]
+   "v3-gb-regressor", "v3-gb-binary", "v3-gb-multiclass",
+   "v3-histgb-regressor", "v3-histgb-binary", "v3-histgb-multiclass"]
 }
 
 function Near(a: float, b: float) -> bool { Abs(a - b) < 1e-9 }
@@ -482,4 +483,90 @@ test "v3_gradient_boosting_malformed_states_rejected" {
   let c3 = DecodePipelineArtifact(cls);
   c3.estimator.kind = "gradient_boosting_regressor";
   assert.is_true(PipelineLoadFails(baml.json.stringify(c3)));
+}
+
+test "v3_histgb_native_nan_routing_without_imputer" {
+  // 0-step HistGradientBoosting pipelines accept raw NaN cells: the batch rows
+  // carry null and the estimator routes them via missing_go_to_left.
+  let o = PipelineOracle()["v3-histgb-regressor"];
+  let m = LoadPipelineModel("artifacts/fixtures/v3/v3-histgb-regressor.json");
+  let cells = BatchCells(o.input);
+  let r = m.predict(cells, o.input.features);
+  assert.is_true(r.ok)
+  assert.is_true(r.values.length() > 0)
+  assert.equal(m.predict_proba(cells, o.input.features).error, "predict-proba requires a classifier estimator")
+  // Dense numeric entry: NaN (missing) is allowed for hist kinds...
+  let dense = BatchRowsNumeric(o.input, o.input.features.length());
+  assert.is_true(dense.ok)
+  let rd = m.predict(NumericExecutionInput { rows: dense.value }, o.input.features);
+  assert.is_true(rd.ok)
+  assert.equal(rd.values, r.values)
+  // ...but +/-inf is still rejected at the wire for every kind.
+  let f = o.input.features;
+  let inf = NumericExecutionInput { rows: [[float.inf(), 0.05, 0.06, 0.02, -0.04, -0.03, -0.04, 0.0, 0.02, -0.01]] };
+  assert.is_true(Contains(m.predict(inf, f).error, "non-finite"))
+  // Non-hist 0-step models still reject NaN at the estimator gate.
+  let lin0 = LoadPipelineModel("artifacts/fixtures/v3/v3-linear-nosteps.json");
+  let lin0_features = PipelineOracle()["v3-linear-nosteps"].input.features;
+  let nan_row = NumericExecutionInput { rows: [[float.nan(), 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]] };
+  assert.equal(lin0.predict(nan_row, lin0_features).error, "pipeline: missing value reached the estimator without imputation")
+  // Classifier hist fixtures: predict + predict-proba, classes present.
+  let ob = PipelineOracle()["v3-histgb-binary"];
+  let mb = LoadPipelineModel("artifacts/fixtures/v3/v3-histgb-binary.json");
+  assert.is_true(mb.predict(BatchCells(ob.input), ob.input.features).ok)
+  assert.is_true(mb.predict_proba(BatchCells(ob.input), ob.input.features).ok)
+  let cb = mb.classes;
+  assert.is_true(cb is int[] && cb.length() == 2)
+}
+
+test "v3_histgb_malformed_states_rejected" {
+  let reg = PipelineFixture("v3-histgb-regressor");
+  assert.equal(PipelineArtifactError(DecodePipelineArtifact(reg)), "");
+  let a = DecodePipelineArtifact(reg);
+  a.estimator.kind = "hist_gradient_boosting_classifier";
+  assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
+  a = DecodePipelineArtifact(reg);
+  a.estimator.kind = "gradient_boosting_regressor";
+  assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
+  // Wire: hist node carries missing_go_to_left; a stray key is rejected.
+  let stray = reg.split("\"missing_go_to_left\":").join("\"missing_left\":");
+  assert.is_true(Contains(ArtifactLoadError(stray), "in hist tree node"))
+  let missing_stage = reg.split("\"stages\":").join("\"trees\":");
+  assert.is_true(Contains(ArtifactLoadError(missing_stage), "in hist boosting regressor state"))
+  // Semantic (in-memory): baseline width, stage dim mismatch, malformed leaf,
+  // malformed split threshold, bad child edge.
+  a = DecodePipelineArtifact(reg);
+  let st = a.estimator.state;
+  if (st is HistGBRegressorWireState) { st.baseline = [0.0, 1.0]; }
+  assert.equal(PipelineArtifactError(a), "hist boosting: invalid dimensions");
+  a = DecodePipelineArtifact(reg);
+  let st2 = a.estimator.state;
+  if (st2 is HistGBRegressorWireState) { st2.stages[0].n_features = 99; }
+  assert.equal(PipelineArtifactError(a), "hist boosting: stage 0 dimensions differ");
+  a = DecodePipelineArtifact(reg);
+  let st3 = a.estimator.state;
+  if (st3 is HistGBRegressorWireState) {
+    for (let i = 0; i < st3.stages[0].nodes.length(); i += 1) {
+      if (st3.stages[0].nodes[i].left == -1) { st3.stages[0].nodes[i].value = float.inf(); }
+    }
+  }
+  assert.equal(PipelineArtifactError(a), "hist boosting: stage 0: hist tree: malformed leaf");
+  a = DecodePipelineArtifact(reg);
+  let st4 = a.estimator.state;
+  if (st4 is HistGBRegressorWireState) { st4.stages[0].nodes[0].threshold = float.nan(); }
+  assert.equal(PipelineArtifactError(a), "hist boosting: stage 0: hist tree: malformed split");
+  a = DecodePipelineArtifact(reg);
+  let st5 = a.estimator.state;
+  if (st5 is HistGBRegressorWireState) { st5.stages[0].nodes[0].left = 0; }
+  assert.equal(PipelineArtifactError(a), "hist boosting: stage 0: hist tree: invalid child edge");
+  // Classifier: stage tree count vs baseline width; classes order.
+  let cls = PipelineFixture("v3-histgb-multiclass");
+  assert.equal(PipelineArtifactError(DecodePipelineArtifact(cls)), "");
+  let c1 = DecodePipelineArtifact(cls);
+  let cs1 = c1.estimator.state;
+  if (cs1 is HistGBClassifierWireState) { cs1.stages[0] = [cs1.stages[0][0]]; }
+  assert.equal(PipelineArtifactError(c1), "hist boosting: stage 0 tree count differs from the baseline width");
+  let c2 = DecodePipelineArtifact(cls);
+  c2.estimator.kind = "hist_gradient_boosting_regressor";
+  assert.is_true(PipelineLoadFails(baml.json.stringify(c2)));
 }

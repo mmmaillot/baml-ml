@@ -74,6 +74,39 @@ function EstimatorOf(kind: string) -> PipelineEstimator {
             },
         };
     }
+    if (kind == "hist_gradient_boosting_regressor") {
+        return PipelineEstimator {
+            kind: "hist_gradient_boosting_regressor",
+            n_features_in: 1,
+            state: HistGBRegressorWireState {
+                baseline: [0.0],
+                stages: [
+                    HistTreeState { n_features: 1, nodes: [
+                        HistNode { left: 1, right: 2, feature: 0, threshold: 0.0, missing_go_to_left: true, value: 0.0 },
+                        HistNode { left: -1, right: -1, feature: -2, threshold: -2.0, missing_go_to_left: false, value: 1.0 },
+                        HistNode { left: -1, right: -1, feature: -2, threshold: -2.0, missing_go_to_left: false, value: 3.0 },
+                    ] },
+                ],
+            },
+        };
+    }
+    if (kind == "hist_gradient_boosting_classifier") {
+        return PipelineEstimator {
+            kind: "hist_gradient_boosting_classifier",
+            n_features_in: 1,
+            state: HistGBClassifierWireState {
+                baseline: [0.0],
+                classes: [0, 1],
+                stages: [
+                    [HistTreeState { n_features: 1, nodes: [
+                        HistNode { left: 1, right: 2, feature: 0, threshold: 0.0, missing_go_to_left: true, value: 0.0 },
+                        HistNode { left: -1, right: -1, feature: -2, threshold: -2.0, missing_go_to_left: false, value: 0.2 },
+                        HistNode { left: -1, right: -1, feature: -2, threshold: -2.0, missing_go_to_left: false, value: 0.8 },
+                    ] }],
+                ],
+            },
+        };
+    }
     if (kind == "random_forest_regressor") {
         return PipelineEstimator {
             kind: "random_forest_regressor",
@@ -151,6 +184,10 @@ function ChallengerFixture(kind: string) -> FittedPipelineArtifact {
     } else if (est is GBRegressorWireState) {
         est.stages[0].nodes[2].value = 100.0;
     } else if (est is GBClassifierWireState) {
+        est.stages[0][0].nodes[2].value = -5.0;
+    } else if (est is HistGBRegressorWireState) {
+        est.stages[0].nodes[2].value = 100.0;
+    } else if (est is HistGBClassifierWireState) {
         est.stages[0][0].nodes[2].value = -5.0;
     }
     a
@@ -242,6 +279,8 @@ test "shadow_linear_binary_multinomial_and_tree_preserve_champion" {
         "random_forest_regressor",
         "gradient_boosting_regressor",
         "gradient_boosting_classifier",
+        "hist_gradient_boosting_regressor",
+        "hist_gradient_boosting_classifier",
     ];
     let healthy = `{"features":["x"],"rows":[[1],[1.5]]}`;
     let mixed = `{"features":["x"],"rows":[[null],[5],[1]]}`;
@@ -330,7 +369,7 @@ test "shadow_strict_model_input_and_operation_compatibility" {
         assert.equal(output, null)
     }
     // Regression kinds are predict-only: predict-proba is rejected on them.
-    for (let reg_kind in ["decision_tree_regressor", "random_forest_regressor", "gradient_boosting_regressor"]) {
+    for (let reg_kind in ["decision_tree_regressor", "random_forest_regressor", "gradient_boosting_regressor", "hist_gradient_boosting_regressor"]) {
         let reg = baml.json.stringify(ObservationFixture(reg_kind));
         let reg_input = `{"features":["x"],"rows":[[1]]}`;
         for (let op in ["predict-proba", "fit"]) {

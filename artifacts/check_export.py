@@ -347,6 +347,46 @@ def _eval_gb_cls_state(state, xt):
     return labels, probs
 
 
+def _eval_hist_nodes(nodes, row):
+    i = 0
+    while nodes[i]["left"] != -1:
+        n = nodes[i]
+        v = row[n["feature"]]
+        if np.isnan(v):
+            i = n["left"] if n["missing_go_to_left"] else n["right"]
+        elif v <= n["threshold"]:
+            i = n["left"]
+        else:
+            i = n["right"]
+    return nodes[i]["value"]
+
+
+def _eval_hist_reg_state(state, xt):
+    out = np.full(len(xt), state["baseline"][0], dtype=np.float64)
+    for stage in state["stages"]:
+        for r in range(len(xt)):
+            out[r] = out[r] + _eval_hist_nodes(stage["nodes"], xt[r])
+    return out
+
+
+def _eval_hist_cls_state(state, xt):
+    w = len(state["baseline"])
+    raw = np.tile(np.asarray(state["baseline"], dtype=np.float64), (len(xt), 1))
+    for stage in state["stages"]:
+        for j, tree in enumerate(stage):
+            for r in range(len(xt)):
+                raw[r, j] = raw[r, j] + _eval_hist_nodes(tree["nodes"], xt[r])
+    if w == 1:
+        sig = 1.0 / (1.0 + np.exp(-raw[:, 0]))
+        probs = np.column_stack([1.0 - sig, sig])
+        labels = [state["classes"][1] if z > 0 else state["classes"][0] for z in raw[:, 0]]
+    else:
+        e = np.exp(raw - raw.max(axis=1, keepdims=True))
+        probs = e / e.sum(axis=1, keepdims=True)
+        labels = [state["classes"][int(np.argmax(row))] for row in raw]
+    return labels, probs
+
+
 def assert_lot1_parity(pipeline, feats, x, kinds=None):
     a = export_artifact(pipeline, feats, kinds)
     est = a["estimator"]
@@ -365,6 +405,13 @@ def assert_lot1_parity(pipeline, feats, x, kinds=None):
                                    pipeline.predict(x), rtol=1e-5, atol=1e-7)
     elif est["kind"] == "gradient_boosting_classifier":
         labels, probs = _eval_gb_cls_state(est["state"], xt)
+        np.testing.assert_allclose(probs, pipeline.predict_proba(x), rtol=1e-5, atol=1e-7)
+        assert labels == _pred_labels(pipeline, x)
+    elif est["kind"] == "hist_gradient_boosting_regressor":
+        np.testing.assert_allclose(_eval_hist_reg_state(est["state"], xt),
+                                   pipeline.predict(x), rtol=1e-5, atol=1e-7)
+    elif est["kind"] == "hist_gradient_boosting_classifier":
+        labels, probs = _eval_hist_cls_state(est["state"], xt)
         np.testing.assert_allclose(probs, pipeline.predict_proba(x), rtol=1e-5, atol=1e-7)
         assert labels == _pred_labels(pipeline, x)
     elif est["kind"] in ("logistic_binary", "logistic_multinomial"):
@@ -1134,6 +1181,76 @@ try:
     export_artifact(Pipeline([("est", GradientBoostingRegressor(init=_SubDummyRegressor(strategy="mean"),
                                                                 n_estimators=2, random_state=0))]).fit(xg, yg), feats103)
     raise AssertionError("subclass regressor init exported")
+except ValueError:
+    pass
+# #104: histogram gradient boosting with native NaN routing (0-step
+# pipelines, no imputer). Parity for regressor / binary / multiclass with NaN
+# cells routed by missing_go_to_left, float64 threshold boundary rows, and
+# rejection of categorical splits, unsupported losses and interaction
+# constraints.
+from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
+rng104 = np.random.default_rng(11)
+xh104 = rng104.normal(size=(80, 4))
+xh104[3, 1] = np.nan  # native NaN in training
+yh104 = np.nan_to_num(xh104 @ np.array([1.0, 2.0, -1.0, 0.5])) + 0.2
+yhb104 = (yh104 > np.median(yh104)).astype(int)
+yhm104 = np.clip(((yh104 - yh104.min()) / (yh104.max() - yh104.min()) * 2.999), 0, 2).astype(int)
+xh104_test = xh104[:8].copy()
+xh104_test[0, 0] = np.nan
+xh104_test[2, 3] = np.nan
+feats104 = ["h0", "h1", "h2", "h3"]
+hgb104_reg = Pipeline([("est", HistGradientBoostingRegressor(max_iter=7, max_depth=3, learning_rate=0.1,
+                                                           random_state=42, early_stopping=False))]).fit(xh104, yh104)
+a = assert_lot1_parity(hgb104_reg, feats104, xh104_test)
+assert a["estimator"]["kind"] == "hist_gradient_boosting_regressor"
+assert list(a["estimator"]["state"].keys()) == ["baseline", "stages"]
+np.testing.assert_allclose(a["estimator"]["state"]["baseline"],
+                           hgb104_reg.steps[-1][1]._baseline_prediction.ravel(), rtol=1e-12, atol=1e-12)
+assert any(n["missing_go_to_left"] for s in a["estimator"]["state"]["stages"] for n in s["nodes"])
+hgb104_bin = Pipeline([("est", HistGradientBoostingClassifier(max_iter=7, max_depth=3,
+                                                            random_state=42, early_stopping=False))]).fit(xh104, yhb104)
+a = assert_lot1_parity(hgb104_bin, feats104, xh104_test)
+assert a["estimator"]["kind"] == "hist_gradient_boosting_classifier"
+assert len(a["estimator"]["state"]["baseline"]) == 1 and len(a["estimator"]["state"]["stages"][0]) == 1
+hgb104_mc = Pipeline([("est", HistGradientBoostingClassifier(max_iter=5, max_depth=3,
+                                                           random_state=42, early_stopping=False))]).fit(xh104, yhm104)
+a = assert_lot1_parity(hgb104_mc, feats104, xh104_test)
+assert len(a["estimator"]["state"]["baseline"]) == 3 and len(a["estimator"]["state"]["stages"][0]) == 3
+# float64 boundary rows on a bare regressor: exact threshold goes left (<=),
+# nextafter float64 neighbors follow the float64 comparison (no binary32 cast).
+t64h = a2 = None
+bare_hist104 = Pipeline([("est", HistGradientBoostingRegressor(max_iter=3, max_depth=2, random_state=0,
+                                                              early_stopping=False))]).fit(xh104, yh104)
+a = assert_lot1_parity(bare_hist104, feats104, xh104[:5])
+root = a["estimator"]["state"]["stages"][0]["nodes"][0]
+t64h = float(root["threshold"])
+boundary = np.array([
+    [t64h, 0.0, 0.0, 0.0],
+    [np.nextafter(t64h, np.inf), 0.0, 0.0, 0.0],
+    [np.nextafter(t64h, -np.inf), 0.0, 0.0, 0.0],
+    [np.nan, 0.0, 0.0, 0.0],
+], dtype=np.float64)
+assert_lot1_parity(bare_hist104, feats104, boundary)
+# Rejections: native categorical splits, unsupported losses, interaction cst.
+for bad, yy in ((HistGradientBoostingRegressor(loss="absolute_error", max_iter=2, early_stopping=False, random_state=0), np.abs(yh104)),
+                (HistGradientBoostingRegressor(loss="poisson", max_iter=2, early_stopping=False, random_state=0), np.abs(yh104) + 1.0)):
+    try:
+        export_artifact(Pipeline([("est", bad)]).fit(xh104, yy), feats104)
+        raise AssertionError("unsupported hist loss exported")
+    except ValueError:
+        pass
+xh104_cat = xh104.copy()
+xh104_cat[:, 0] = rng104.integers(0, 3, size=len(xh104)).astype(float)
+try:
+    export_artifact(Pipeline([("est", HistGradientBoostingClassifier(max_iter=5, max_depth=3, categorical_features=[0],
+                                                                    early_stopping=False, random_state=0))]).fit(xh104_cat, yhb104), feats104)
+    raise AssertionError("native categorical hist model exported")
+except ValueError:
+    pass
+try:
+    export_artifact(Pipeline([("est", HistGradientBoostingRegressor(max_iter=3, interaction_cst=[[0, 1]],
+                                                                    early_stopping=False, random_state=0))]).fit(xh104, yh104), feats104)
+    raise AssertionError("interaction-constrained hist model exported")
 except ValueError:
     pass
 

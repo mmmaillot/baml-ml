@@ -11,6 +11,8 @@ function EstimatorStateKeys(kind: string) -> string[] {
   if (kind == "random_forest_classifier") { return ["classes", "trees"]; }
   if (kind == "gradient_boosting_regressor") { return ["init", "learning_rate", "stages"]; }
   if (kind == "gradient_boosting_classifier") { return ["init", "learning_rate", "classes", "stages"]; }
+  if (kind == "hist_gradient_boosting_regressor") { return ["baseline", "stages"]; }
+  if (kind == "hist_gradient_boosting_classifier") { return ["baseline", "classes", "stages"]; }
   ["trees"]
 }
 
@@ -36,7 +38,7 @@ function JsonClassesWireError(v: json?) -> string {
 }
 
 function AnyOtherEstimatorState(m: map<string, json>, kind: string) -> bool {
-  for (let other in ["linear", "logistic_binary", "logistic_multinomial", "decision_tree_classifier", "random_forest_classifier", "decision_tree_regressor", "random_forest_regressor", "gradient_boosting_regressor", "gradient_boosting_classifier"]) {
+  for (let other in ["linear", "logistic_binary", "logistic_multinomial", "decision_tree_classifier", "random_forest_classifier", "decision_tree_regressor", "random_forest_regressor", "gradient_boosting_regressor", "gradient_boosting_classifier", "hist_gradient_boosting_regressor", "hist_gradient_boosting_classifier"]) {
     if (other != kind && KeysEqual(m, EstimatorStateKeys(other))) { return true; }
   }
   false
@@ -80,6 +82,54 @@ function GBStagesWireError(stages: json[]?, nested: bool) -> string {
 // Tree nodes carry exactly left/right/feature/threshold plus one leaf payload
 // key ("probabilities" for classifiers, "value" for regressors).
 
+// Hist tree nodes carry exactly left/right/feature/threshold plus
+// missing_go_to_left and the scalar leaf value.
+
+function HistNodesWireError(nodes: json[]?) -> string {
+  if (nodes == null) { return "artifact: hist tree nodes must be an array"; }
+  let keys = ["left", "right", "feature", "threshold", "missing_go_to_left", "value"];
+  for (let i = 0; i < nodes.length(); i += 1) {
+    let n = JsonMap(nodes[i]);
+    if (n == null) { return "artifact: hist tree node must be an object"; }
+    if (n.length() != keys.length() || n.get("left") == null || n.get("right") == null
+        || n.get("feature") == null || n.get("threshold") == null
+        || n.get("missing_go_to_left") == null || n.get("value") == null) {
+      let err = ObjectFieldsError(n, keys, "hist tree node");
+      if (err != "") { return err; }
+    }
+  }
+  ""
+}
+
+
+function HistStageTreeWireError(t: json?) -> string {
+  let tm = JsonMap(t);
+  if (tm == null) { return "artifact: hist boosting stage tree must be an object"; }
+  let err = ObjectFieldsError(tm, ["n_features", "nodes"], "hist boosting stage tree");
+  if (err != "") { return err; }
+  HistNodesWireError(JsonArr(tm["nodes"]))
+}
+
+
+function HistStagesWireError(stages: json[]?, nested: bool) -> string {
+  if (stages == null) { return "artifact: hist boosting stages must be an array"; }
+  for (let s = 0; s < stages.length(); s += 1) {
+    if (nested) {
+      let stage = JsonArr(stages[s]);
+      if (stage == null) { return "artifact: hist boosting stage must be an array of trees"; }
+      for (let j = 0; j < stage.length(); j += 1) {
+        let err = HistStageTreeWireError(stage[j]);
+        if (err != "") { return err; }
+      }
+    } else {
+      let err = HistStageTreeWireError(stages[s]);
+      if (err != "") { return err; }
+    }
+  }
+  ""
+}
+
+
 function TreeNodesWireError(nodes: json[]?, leaf_key: string) -> string {
   if (nodes == null) { return "artifact: tree nodes must be an array"; }
   let keys = ["left", "right", "feature", "threshold", leaf_key];
@@ -112,7 +162,8 @@ function EstimatorWireError(m: map<string, json>?) -> string {
   if (kind != "linear" && kind != "logistic_binary" && kind != "logistic_multinomial"
       && kind != "decision_tree_classifier" && kind != "random_forest_classifier"
       && kind != "decision_tree_regressor" && kind != "random_forest_regressor"
-      && kind != "gradient_boosting_regressor" && kind != "gradient_boosting_classifier") {
+      && kind != "gradient_boosting_regressor" && kind != "gradient_boosting_classifier"
+      && kind != "hist_gradient_boosting_regressor" && kind != "hist_gradient_boosting_classifier") {
     return "artifact: unsupported estimator";
   }
   let st = JsonMap(m["state"]);
@@ -126,10 +177,12 @@ function EstimatorWireError(m: map<string, json>?) -> string {
       else if (kind == "random_forest_regressor") { "regression forest state" }
       else if (kind == "gradient_boosting_regressor") { "boosting regressor state" }
       else if (kind == "gradient_boosting_classifier") { "boosting classifier state" }
+      else if (kind == "hist_gradient_boosting_regressor") { "hist boosting regressor state" }
+      else if (kind == "hist_gradient_boosting_classifier") { "hist boosting classifier state" }
       else { "forest state" };
     return ObjectFieldsError(st, EstimatorStateKeys(kind), what);
   }
-  if (kind == "logistic_binary" || kind == "logistic_multinomial" || kind == "decision_tree_classifier" || kind == "random_forest_classifier" || kind == "gradient_boosting_classifier") {
+  if (kind == "logistic_binary" || kind == "logistic_multinomial" || kind == "decision_tree_classifier" || kind == "random_forest_classifier" || kind == "gradient_boosting_classifier" || kind == "hist_gradient_boosting_classifier") {
     let err = JsonClassesWireError(st["classes"]);
     if (err != "") { return err; }
   }
@@ -172,6 +225,12 @@ function EstimatorWireError(m: map<string, json>?) -> string {
   }
   if (kind == "gradient_boosting_classifier") {
     return GBStagesWireError(JsonArr(st["stages"]), true);
+  }
+  if (kind == "hist_gradient_boosting_regressor") {
+    return HistStagesWireError(JsonArr(st["stages"]), false);
+  }
+  if (kind == "hist_gradient_boosting_classifier") {
+    return HistStagesWireError(JsonArr(st["stages"]), true);
   }
   ""
 }

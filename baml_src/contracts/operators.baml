@@ -61,7 +61,25 @@ class GBClassifierWireState {
   stages TreeRegressorState[][]
 }
 
-type EstimatorState = LinearState | LogisticState | TreeState | ForestState | TreeRegressorWireState | ForestRegressorWireState | GBRegressorWireState | GBClassifierWireState
+// Histogram gradient boosting wire states: baseline holds the constant raw
+// baseline (length 1 for regression/binary, K for multiclass); stages carries
+// the per-stage hist trees (one per stage for regression/binary, K per stage
+// for multiclass). Hist nodes keep float64 thresholds and per-node NaN
+// routing (missing_go_to_left); native categorical splits are rejected at
+// export, so the wire has no categorical field.
+
+class HistGBRegressorWireState {
+  baseline float[]
+  stages HistTreeState[]
+}
+
+class HistGBClassifierWireState {
+  baseline float[]
+  classes ClassList
+  stages HistTreeState[][]
+}
+
+type EstimatorState = LinearState | LogisticState | TreeState | ForestState | TreeRegressorWireState | ForestRegressorWireState | GBRegressorWireState | GBClassifierWireState | HistGBRegressorWireState | HistGBClassifierWireState
 
 
 // Atomic (non-recursive) step payloads allowed inside a column transformer
@@ -107,7 +125,7 @@ class PipelineStep {
 
 
 class PipelineEstimator {
-  kind string // "linear" | "logistic_binary" | "logistic_multinomial" | "decision_tree_classifier" | "random_forest_classifier" | "decision_tree_regressor" | "random_forest_regressor" | "gradient_boosting_regressor" | "gradient_boosting_classifier"
+  kind string // "linear" | "logistic_binary" | "logistic_multinomial" | "decision_tree_classifier" | "random_forest_classifier" | "decision_tree_regressor" | "random_forest_regressor" | "gradient_boosting_regressor" | "gradient_boosting_classifier" | "hist_gradient_boosting_regressor" | "hist_gradient_boosting_classifier"
   n_features_in int
   state EstimatorState
 }

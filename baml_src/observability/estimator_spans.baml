@@ -79,6 +79,22 @@ function ObservedGradientBoostingClassification(x: float[][], state: TracePrivat
 }
 
 
+// Single batch spans for histogram gradient boosting: float64 thresholds with
+// native NaN routing, one span for the whole ensemble; Full mode captures the
+// per-row cumulative raw score after each stage.
+
+// @contract(btel-v1)
+function ObservedHistGradientBoostingRegression(x: float[][], state: TracePrivate<HistGBRegressorState>, capture_stages: bool) -> HistGBRegressorBatchResult throws InferenceFailure {
+  HistGBRegressorPredictCore(x, state.value, capture_stages, $trace = trace.timing())
+}
+
+
+// @contract(btel-v1)
+function ObservedHistGradientBoostingClassification(x: float[][], state: TracePrivate<HistGBClassifierState>, capture_stages: bool) -> HistGBClassifierBatchResult throws InferenceFailure {
+  HistGBClassifierPredictCore(x, state.value, capture_stages, $trace = trace.timing())
+}
+
+
 function ClassLabels(scores: float[][], classes: ClassList) -> ClassList {
   let best: int[] = [];
   for (let i = 0; i < scores.length(); i += 1) {
@@ -165,6 +181,17 @@ function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation
   }
   if (st is GBClassifierWireState) {
     let r = ObservedGradientBoostingClassification(x, TracePrivate<GBClassifierState> { value: GBClassifierState { n_features: e.n_features_in, init: st.init, learning_rate: st.learning_rate, classes: st.classes, stages: st.stages } }, full, $trace = opts);
+    return PipelineRun { values: [], labels: r.labels, probs: r.probs };
+  }
+  if (st is HistGBRegressorWireState) {
+    if (operation == Operation.PredictProba) {
+      throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
+    }
+    let r = ObservedHistGradientBoostingRegression(x, TracePrivate<HistGBRegressorState> { value: HistGBRegressorState { n_features: e.n_features_in, baseline: st.baseline, stages: st.stages } }, full, $trace = opts);
+    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] };
+  }
+  if (st is HistGBClassifierWireState) {
+    let r = ObservedHistGradientBoostingClassification(x, TracePrivate<HistGBClassifierState> { value: HistGBClassifierState { n_features: e.n_features_in, baseline: st.baseline, classes: st.classes, stages: st.stages } }, full, $trace = opts);
     return PipelineRun { values: [], labels: r.labels, probs: r.probs };
   }
   throw InferenceFailure { stage: "prediction", message: "artifact: unsupported estimator" };

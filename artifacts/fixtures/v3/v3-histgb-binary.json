@@ -1,0 +1,315 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "sepal length (cm)",
+    "sepal width (cm)",
+    "petal length (cm)",
+    "petal width (cm)"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric"
+  ],
+  "steps": [],
+  "estimator": {
+    "kind": "hist_gradient_boosting_classifier",
+    "n_features_in": 4,
+    "state": {
+      "baseline": [
+        0.0
+      ],
+      "classes": [
+        0,
+        1
+      ],
+      "stages": [
+        [
+          {
+            "n_features": 4,
+            "nodes": [
+              {
+                "left": 1,
+                "right": 2,
+                "feature": 2,
+                "threshold": 2.45,
+                "missing_go_to_left": true,
+                "value": 0.0
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": -0.19999999999999998
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": 0.19999999999999998
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "n_features": 4,
+            "nodes": [
+              {
+                "left": 1,
+                "right": 2,
+                "feature": 2,
+                "threshold": 2.45,
+                "missing_go_to_left": true,
+                "value": 0.0
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": -0.18187308119005768
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": 0.18187308119005768
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "n_features": 4,
+            "nodes": [
+              {
+                "left": 1,
+                "right": 4,
+                "feature": 2,
+                "threshold": 2.45,
+                "missing_go_to_left": true,
+                "value": 0.0
+              },
+              {
+                "left": 2,
+                "right": 3,
+                "feature": 0,
+                "threshold": 5.05,
+                "missing_go_to_left": true,
+                "value": 0.0
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": -0.16825816740612268
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": -0.16825816740612268
+              },
+              {
+                "left": 5,
+                "right": 6,
+                "feature": 0,
+                "threshold": 5.75,
+                "missing_go_to_left": false,
+                "value": 0.0
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": 0.16825816740612268
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": 0.1682581674061227
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "n_features": 4,
+            "nodes": [
+              {
+                "left": 1,
+                "right": 4,
+                "feature": 2,
+                "threshold": 2.45,
+                "missing_go_to_left": true,
+                "value": 0.0
+              },
+              {
+                "left": 2,
+                "right": 3,
+                "feature": 0,
+                "threshold": 5.05,
+                "missing_go_to_left": false,
+                "value": 0.0
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": -0.15768741416156917
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": -0.15768741416156914
+              },
+              {
+                "left": 5,
+                "right": 6,
+                "feature": 0,
+                "threshold": 5.85,
+                "missing_go_to_left": false,
+                "value": 0.0
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": 0.15768741416156914
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": 0.15768741416156917
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "n_features": 4,
+            "nodes": [
+              {
+                "left": 1,
+                "right": 4,
+                "feature": 2,
+                "threshold": 2.45,
+                "missing_go_to_left": true,
+                "value": 0.0
+              },
+              {
+                "left": 2,
+                "right": 3,
+                "feature": 0,
+                "threshold": 4.95,
+                "missing_go_to_left": true,
+                "value": 0.0
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": -0.14927178044610043
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": -0.14927178044610043
+              },
+              {
+                "left": 5,
+                "right": 6,
+                "feature": 0,
+                "threshold": 6.05,
+                "missing_go_to_left": false,
+                "value": 0.0
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": 0.14927178044610043
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": 0.14927178044610043
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "n_features": 4,
+            "nodes": [
+              {
+                "left": 1,
+                "right": 2,
+                "feature": 2,
+                "threshold": 2.45,
+                "missing_go_to_left": true,
+                "value": 0.0
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": -0.1424395039424797
+              },
+              {
+                "left": -1,
+                "right": -1,
+                "feature": -2,
+                "threshold": -2.0,
+                "missing_go_to_left": false,
+                "value": 0.1424395039424797
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  "model_id": "42c26d152219d9e95063a7a62e1c7849ca876ebe53b8115bbfaac2510bc9cb47"
+}

@@ -20,6 +20,8 @@ from sklearn.ensemble import (
     RandomForestRegressor,
     GradientBoostingClassifier,
     GradientBoostingRegressor,
+    HistGradientBoostingClassifier,
+    HistGradientBoostingRegressor,
 )
 from sklearn.dummy import DummyClassifier, DummyRegressor
 
@@ -323,7 +325,7 @@ def _export_gradient_boosting_regressor(model, n):
 def _export_gradient_boosting_classifier(model, n):
     if model.loss != "log_loss":
         raise ValueError("only loss='log_loss' is supported")
-    raw_width = 1 if model.n_classes_ == 2 else model.n_classes_
+    raw_width = 1 if len(model.classes_) == 2 else len(model.classes_)
     return dict(
         kind="gradient_boosting_classifier",
         n_features_in=n,
@@ -332,6 +334,88 @@ def _export_gradient_boosting_classifier(model, n):
             learning_rate=_gb_learning_rate(model),
             classes=_classes(model),
             stages=_gb_stage_trees(model, n, raw_width),
+        ),
+    )
+
+
+def _hist_nodes(pred, n):
+    """Flat hist tree node array: float64 num_threshold, per-node NaN routing,
+    scalar finite leaf value. Native categorical splits are rejected."""
+    nodes = pred.nodes
+    if bool(np.asarray(nodes["is_categorical"]).any()):
+        raise ValueError("native categorical hist splits are not supported")
+    out = []
+    count = len(nodes)
+    for i in range(count):
+        if bool(nodes["is_leaf"][i]):
+            v = float(nodes["value"][i])
+            if not np.isfinite(v):
+                raise ValueError("nonfinite hist leaf value")
+            out.append(dict(left=-1, right=-1, feature=-2, threshold=-2.0,
+                            missing_go_to_left=False, value=v))
+        else:
+            t = float(nodes["num_threshold"][i])
+            f = int(nodes["feature_idx"][i])
+            left, right = int(nodes["left"][i]), int(nodes["right"][i])
+            if (not np.isfinite(t) or f < 0 or f >= n or left <= i or right <= i
+                    or left == right or left >= count or right >= count):
+                raise ValueError("malformed hist split node")
+            out.append(dict(left=left, right=right, feature=f, threshold=t,
+                            missing_go_to_left=bool(nodes["missing_go_to_left"][i]),
+                            value=0.0))
+    return out
+
+
+def _hist_baseline(model, raw_width):
+    b = np.asarray(model._baseline_prediction, dtype=np.float64).ravel()
+    if b.shape != (raw_width,) or not np.isfinite(b).all():
+        raise ValueError("invalid hist baseline prediction")
+    return [float(v) for v in b]
+
+
+def _hist_stage_trees(model, n, raw_width):
+    stages = model._predictors
+    if len(stages) < 1:
+        raise ValueError("no hist boosting stages")
+    out = []
+    for stage in stages:
+        if len(stage) != raw_width:
+            raise ValueError("unsupported hist stage layout")
+        out.append([dict(n_features=n, nodes=_hist_nodes(p, n)) for p in stage])
+    return out
+
+
+def _hist_common_checks(model):
+    if getattr(model, "interaction_cst", None) is not None:
+        raise ValueError("interaction constraints are not supported")
+    if bool(np.asarray(model._bin_mapper.is_categorical_).any()):
+        raise ValueError("native categorical hist features are not supported")
+
+
+def _export_hist_gradient_boosting_regressor(model, n):
+    if model.loss != "squared_error":
+        raise ValueError("only loss='squared_error' is supported")
+    _hist_common_checks(model)
+    stages = _hist_stage_trees(model, n, 1)
+    return dict(
+        kind="hist_gradient_boosting_regressor",
+        n_features_in=n,
+        state=dict(baseline=_hist_baseline(model, 1), stages=[s[0] for s in stages]),
+    )
+
+
+def _export_hist_gradient_boosting_classifier(model, n):
+    if model.loss != "log_loss":
+        raise ValueError("only loss='log_loss' is supported")
+    _hist_common_checks(model)
+    raw_width = 1 if len(model.classes_) == 2 else len(model.classes_)
+    return dict(
+        kind="hist_gradient_boosting_classifier",
+        n_features_in=n,
+        state=dict(
+            baseline=_hist_baseline(model, raw_width),
+            classes=_classes(model),
+            stages=_hist_stage_trees(model, n, raw_width),
         ),
     )
 
@@ -355,6 +439,8 @@ ESTIMATOR_EXPORTERS = {
     ExtraTreesRegressor: _export_extra_trees_regressor,
     GradientBoostingRegressor: _export_gradient_boosting_regressor,
     GradientBoostingClassifier: _export_gradient_boosting_classifier,
+    HistGradientBoostingRegressor: _export_hist_gradient_boosting_regressor,
+    HistGradientBoostingClassifier: _export_hist_gradient_boosting_classifier,
 }
 
 

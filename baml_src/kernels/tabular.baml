@@ -224,16 +224,16 @@ function CheckCellMatrixDims(cells: Cell[][], n: int) -> string {
 // float64 core (null cells are NaN, string cells are rejected); string
 // imputation replaces null cells with the fitted fill string.
 
-function PipelineEstimatorMatrix(b: TabularBatch) -> float[][] throws InferenceFailure {
+function PipelineEstimatorMatrix(b: TabularBatch, allow_missing: bool) -> float[][] throws InferenceFailure {
   if (b.kind == StorageKind.DenseFloat) {
     if (b.finite) { return b.dense; }
     let x = b.dense;
     for (let i = 0; i < x.length(); i += 1) {
       for (let j = 0; j < x[i].length(); j += 1) {
-        if (IsNaN(x[i][j])) {
+        if (IsNaN(x[i][j]) && !allow_missing) {
           throw InferenceFailure { stage: "input_validation", message: "pipeline: missing value reached the estimator without imputation" };
         }
-        if (!IsFinite(x[i][j])) {
+        if (!IsFinite(x[i][j]) && !IsNaN(x[i][j])) {
           throw InferenceFailure { stage: "input_validation", message: "pipeline: non-finite feature reached the estimator" };
         }
       }
@@ -250,12 +250,16 @@ function PipelineEstimatorMatrix(b: TabularBatch) -> float[][] throws InferenceF
         throw InferenceFailure { stage: "input_validation", message: "pipeline: non-numeric feature reached the estimator" };
       }
       if (c.kind == "null") {
-        throw InferenceFailure { stage: "input_validation", message: "pipeline: missing value reached the estimator without imputation" };
+        if (!allow_missing) {
+          throw InferenceFailure { stage: "input_validation", message: "pipeline: missing value reached the estimator without imputation" };
+        }
+        row.push(float.nan());
+      } else {
+        if (!IsFinite(c.num)) {
+          throw InferenceFailure { stage: "input_validation", message: "pipeline: non-finite feature reached the estimator" };
+        }
+        row.push(c.num);
       }
-      if (!IsFinite(c.num)) {
-        throw InferenceFailure { stage: "input_validation", message: "pipeline: non-finite feature reached the estimator" };
-      }
-      row.push(c.num);
     }
     out.push(row);
   }
