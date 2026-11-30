@@ -3,7 +3,7 @@
 class PipelineOracleEntry {
   input TabularBatchInput
   is_classifier bool
-  predict_labels int[]?
+  predict_labels ClassList?
   predict_values float[]?
   predict_proba float[][]?
 }
@@ -30,7 +30,8 @@ function PipelineNames() -> string[] {
    "v3-ct-minmax-selector-logreg", "v3-ct-branch-selector-logreg",
    "v3-ordinal-logreg", "v3-ordinal-use-encoded", "v3-ordinal-int-categories",
    "v3-strimpute-ordinal-logreg", "v3-ordinal-missing-sentinel",
-   "v3-ct-ordinal-tree", "v3-ct-ordinal-forest"]
+   "v3-ct-ordinal-tree", "v3-ct-ordinal-forest",
+   "v3-strlabels-logreg", "v3-strlabels-tree", "v3-strlabels-forest", "v3-strlabels-binary-logreg"]
 }
 
 function Near(a: float, b: float) -> bool { Abs(a - b) < 1e-9 }
@@ -58,9 +59,9 @@ function PipelineCheckOne(name: string, mode: ObservationMode) -> void {
     assert.is_true(expected_labels != null && expected_probs != null)
     let got_labels = labels.predictions;
     let got_probs = probs.predictions;
-    assert.is_true(got_labels is int[])
+    assert.is_true(got_labels is int[] || got_labels is string[])
     assert.is_true(got_probs is float[][])
-    if (expected_labels != null && got_labels is int[]) {
+    if (expected_labels != null && (got_labels is int[] || got_labels is string[])) {
       assert.equal(got_labels, expected_labels)
     }
     if (expected_probs != null && got_probs is float[][]) {
@@ -154,8 +155,11 @@ test "loaded_pipeline_class_metadata_does_not_alias_fitted_state" {
     let model = PreparePipelineModel(raw, observation = mode);
     let before = model.predict(cells, input.features);
     assert.is_true(before.ok)
-    for (let i = 0; i < model.classes.length(); i += 1) {
-      model.classes[i] = model.classes[i] + 1000;
+    let cls = model.classes;
+    if (cls is int[]) {
+      for (let i = 0; i < cls.length(); i += 1) {
+        cls[i] = cls[i] + 1000;
+      }
     }
     let after = model.predict(cells, input.features);
     assert.is_true(after.ok)
@@ -311,3 +315,31 @@ function PipelineOracleProbe() -> int {
   count
 }
 
+
+test "v3_rejects_malformed_class_arrays" {
+  let base = PipelineFixture("v3-strlabels-logreg");
+  assert.equal(PipelineArtifactError(DecodePipelineArtifact(base)), "");
+  // Unsorted / duplicate string classes are rejected semantically.
+  let a = DecodePipelineArtifact(base);
+  let est = a.estimator.state;
+  if (est is LogisticState) { est.classes = ["virginica", "setosa", "versicolor"]; }
+  assert.equal(PipelineArtifactError(a), "artifact: invalid multinomial dimensions");
+  a = DecodePipelineArtifact(base);
+  let est2 = a.estimator.state;
+  if (est2 is LogisticState) { est2.classes = ["setosa", "setosa", "virginica"]; }
+  assert.equal(PipelineArtifactError(a), "artifact: invalid multinomial dimensions");
+  // Mixed-type and non-integer class arrays are rejected at the wire check.
+  let mixed = base.split("\"virginica\"").join("0");
+  assert.is_true(Contains(ArtifactLoadError(mixed), "artifact: mixed-type class labels"))
+  let nonint = base.split("\"setosa\"").join("1.5").split("\"versicolor\"").join("2.5").split("\"virginica\"").join("3.5");
+  assert.is_true(Contains(ArtifactLoadError(nonint), "artifact: non-integer class labels"))
+  // Empty class array.
+  let empty: int[] = [];
+  a = DecodePipelineArtifact(base);
+  let est3 = a.estimator.state;
+  if (est3 is LogisticState) { est3.classes = empty; }
+  assert.is_true(PipelineArtifactError(a) != "");
+  // Integer-class artifacts are unchanged: sorted unique int classes still load.
+  let ib = PipelineFixture("v3-logreg-impute-scale");
+  assert.equal(PipelineArtifactError(DecodePipelineArtifact(ib)), "");
+}

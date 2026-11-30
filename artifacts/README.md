@@ -47,18 +47,27 @@ from the same revision, so artifacts and binaries are regenerated together.
 - Terminal estimators: single-output linear regression under the canonical
   `linear` operator — `LinearRegression`, `Ridge`, `Lasso`, `ElasticNet`,
   `SGDRegressor`, `HuberRegressor`, `LinearSVR` (multi-output, sparse or
-  non-finite weights are rejected); `LogisticRegression` with sorted signed
-  integer classes (binary sigmoid, one coefficient row, or multinomial
-  softmax, one row per class; OvR/liblinear and legacy explicit binary
+  non-finite weights are rejected); `LogisticRegression` with sorted unique
+  classes (`int[]` signed, or `string[]` strictly ascending lexicographically;
+  binary sigmoid, one coefficient row, or multinomial softmax, one row per
+  class; OvR/liblinear and legacy explicit binary
   multinomial semantics are rejected); `SGDClassifier(loss="log_loss")`
-  reusing the logistic operators (binary sigmoid or multinomial softmax of the
+  reusing the logistic operators with integer classes only (binary sigmoid or
+  multinomial softmax of the
   decision scores; other losses, non-converged fits, sparse weights and
   non-integer classes are rejected — note sklearn 1.8.0 multiclass
   `predict_proba` is OvR-normalized while the artifact emits the softmax, so
   labels match exactly and probabilities follow the operator contract);
   `DecisionTreeClassifier`; `RandomForestClassifier` and
   `ExtraTreesClassifier` under the `random_forest_classifier` operator
-  (arithmetic-mean leaf probabilities in estimator order).
+  (arithmetic-mean leaf probabilities in estimator order). All classifiers
+  (`LogisticRegression`, `DecisionTreeClassifier`, `RandomForestClassifier`,
+  `ExtraTreesClassifier`) accept sorted unique `int[]` or `string[]` class
+  labels; mixed-type, duplicate, unsorted, empty, boolean/float class arrays
+  are rejected at export and load. `BatchOutput`/`ShadowOutput` keep
+  `schema_version = 1` and emit `classes`/`predictions` as `int[]` for
+  integer-class models and `string[]` for string-class models;
+  `predict-proba` stays `float[][]` in `classes` order.
 - Only sklearn 1.8.0 is presently used for independent fixtures. Other
   versions require compatibility validation. Unsupported variants must be
   rejected, not silently approximated.

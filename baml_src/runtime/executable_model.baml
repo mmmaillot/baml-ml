@@ -10,7 +10,7 @@ class ExecutableModel {
     source_version: string,
     estimator_kind: string,
     features: string[],
-    classes: int[],
+    classes: ClassList,
     guard: SnapshotGuard,
     snapshot_fn: (trace.Options) -> void throws never,
     run_fn: (ExecutionInput, Operation, ObservationMode, AdaptiveRowSignals[]?) -> ExecutionResult
@@ -30,7 +30,7 @@ class ExecutableModel {
 
 class ExecutionResult {
     values: float[],
-    labels: int[],
+    labels: ClassList,
     probabilities: float[][],
     leaves: int[],
     paths: int[][],
@@ -38,7 +38,7 @@ class ExecutionResult {
         self,
         operation: Operation,
         is_classifier: bool,
-    ) -> float[] | int[] | float[][] {
+    ) -> float[] | int[] | string[] | float[][] {
         if (operation == Operation.PredictProba) {
             return self.probabilities;
         }

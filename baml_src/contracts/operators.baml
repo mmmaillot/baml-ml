@@ -13,16 +13,16 @@ class LinearState {
 class LogisticState {
   weights float[][]
   intercepts float[]
-  classes int[]
+  classes ClassList // sorted unique int[] or string[]
 }
 
 class TreeState {
-  classes int[]
+  classes ClassList
   nodes TreeNode[]
 }
 
 class ForestState {
-  classes int[]
+  classes ClassList
   trees TreeClassifierState[]
 }
 

@@ -164,7 +164,14 @@ function CollectPipelineSignals(signals: AdaptiveRowSignals[], input: TabularBat
     let z = exec.z_abs_max;
     if (z != null && i < z.length()) { max_abs_z = z[i]; }
     if (is_classifier) {
-      signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: run.probs[i], label: run.labels[i], prediction: 0.0 });
+      let lbls = run.labels;
+      let lbl: int | string = 0;
+      if (lbls is int[]) {
+        lbl = lbls[i];
+      } else {
+        lbl = lbls[i];
+      }
+      signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: run.probs[i], label: lbl, prediction: 0.0 });
     } else {
       signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: [], label: null, prediction: run.values[i] });
     }

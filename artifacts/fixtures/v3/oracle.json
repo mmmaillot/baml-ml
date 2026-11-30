@@ -1691,5 +1691,167 @@
         0.5
       ]
     ]
+  },
+  "v3-strlabels-logreg": {
+    "input": {
+      "features": [
+        "sepal length (cm)",
+        "sepal width (cm)",
+        "petal length (cm)",
+        "petal width (cm)"
+      ],
+      "rows": [
+        [
+          null,
+          3.0,
+          1.3,
+          0.2
+        ],
+        [
+          6.1,
+          3.0,
+          4.9,
+          1.8
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      "setosa",
+      "virginica"
+    ],
+    "predict_proba": [
+      [
+        0.7867016723713695,
+        0.2132971897476293,
+        1.1378810011816915e-06
+      ],
+      [
+        0.0031713860462688386,
+        0.3676248252497447,
+        0.6292037887039865
+      ]
+    ]
+  },
+  "v3-strlabels-tree": {
+    "input": {
+      "features": [
+        "sepal length (cm)",
+        "sepal width (cm)",
+        "petal length (cm)",
+        "petal width (cm)"
+      ],
+      "rows": [
+        [
+          null,
+          3.0,
+          1.3,
+          0.2
+        ],
+        [
+          6.1,
+          3.0,
+          4.9,
+          1.8
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      "setosa",
+      "virginica"
+    ],
+    "predict_proba": [
+      [
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "v3-strlabels-forest": {
+    "input": {
+      "features": [
+        "sepal length (cm)",
+        "sepal width (cm)",
+        "petal length (cm)",
+        "petal width (cm)"
+      ],
+      "rows": [
+        [
+          null,
+          3.0,
+          1.3,
+          0.2
+        ],
+        [
+          6.1,
+          3.0,
+          4.9,
+          1.8
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      "setosa",
+      "virginica"
+    ],
+    "predict_proba": [
+      [
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.22916666666666666,
+        0.7708333333333333
+      ]
+    ]
+  },
+  "v3-strlabels-binary-logreg": {
+    "input": {
+      "features": [
+        "sepal length (cm)",
+        "sepal width (cm)",
+        "petal length (cm)",
+        "petal width (cm)"
+      ],
+      "rows": [
+        [
+          null,
+          3.0,
+          1.3,
+          0.2
+        ],
+        [
+          6.1,
+          3.0,
+          4.9,
+          1.8
+        ]
+      ]
+    },
+    "is_classifier": true,
+    "predict_labels": [
+      "rejected",
+      "approved"
+    ],
+    "predict_proba": [
+      [
+        0.05145642907815595,
+        0.948543570921844
+      ],
+      [
+        0.9978520943263296,
+        0.002147905673670352
+      ]
+    ]
   }
 }

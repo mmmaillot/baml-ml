@@ -259,6 +259,36 @@
       "id": "forest-tree-unexpected-field",
       "file": "mutations/forest-tree-unexpected-field.json",
       "expect_error_contains": "artifact: unexpected field 'bogus' in forest tree"
+    },
+    {
+      "id": "classes-empty",
+      "file": "mutations/classes-empty.json",
+      "expect_error_contains": "artifact: empty classes"
+    },
+    {
+      "id": "classes-mixed-type",
+      "file": "mutations/classes-mixed-type.json",
+      "expect_error_contains": "artifact: mixed-type class labels"
+    },
+    {
+      "id": "classes-non-integer",
+      "file": "mutations/classes-non-integer.json",
+      "expect_error_contains": "artifact: non-integer class labels"
+    },
+    {
+      "id": "classes-unsorted-int",
+      "file": "mutations/classes-unsorted-int.json",
+      "expect_error_contains": "artifact: invalid binary dimensions"
+    },
+    {
+      "id": "classes-unsorted-strings",
+      "file": "mutations/classes-unsorted-strings.json",
+      "expect_error_contains": "artifact: invalid binary dimensions"
+    },
+    {
+      "id": "classes-duplicate-strings",
+      "file": "mutations/classes-duplicate-strings.json",
+      "expect_error_contains": "artifact: invalid binary dimensions"
     }
   ]
 }

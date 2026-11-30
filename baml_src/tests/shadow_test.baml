@@ -311,3 +311,32 @@ test "adaptive_snapshot_guard_stays_lazy_until_a_row_is_replayed" {
     assert.is_true(model.guard.captured)
 }
 
+
+test "shadow_rejects_int_vs_string_class_mismatch_and_accepts_string_classes" {
+    let a = ObservationFixture("logistic_binary");
+    let p = DefaultAdaptivePolicy();
+    let raw = baml.json.stringify(a);
+    let b = ChallengerFixture("logistic_binary");
+    let input = `{"features":["x"],"rows":[[1]]}`;
+    // String classes on the challenger against the int-class champion: rejected.
+    let est = b.estimator.state;
+    if (est is LogisticState) { est.classes = ["zero", "one"]; }
+    let out: ShadowOutput? = RunShadow(raw, baml.json.stringify(b), input, "predict", p) catch_all (e) {
+        _ => null,
+    };
+    assert.equal(out, null)
+    // String classes in the input against the int-class champion: rejected too.
+    let str_input = `{"features":["x"],"classes":["0","1"],"rows":[[1]]}`;
+    let out2: ShadowOutput? = RunShadow(raw, raw, str_input, "predict", p) catch_all (e) {
+        _ => null,
+    };
+    assert.equal(out2, null)
+    // String-class champion vs itself with matching ordered string classes works.
+    let s = PipelineFixture("v3-strlabels-binary-logreg");
+    let o = PipelineOracle()["v3-strlabels-binary-logreg"];
+    let sout = RunShadow(s, s, baml.json.stringify(o.input), "predict", p);
+    assert.is_true(sout.summary.challenger_ok)
+    assert.equal(sout.classes, ["approved", "rejected"])
+    let exp = o.predict_labels;
+    if (exp != null) { assert.equal(sout.predictions, exp) }
+}

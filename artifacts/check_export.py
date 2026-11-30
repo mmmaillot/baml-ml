@@ -288,6 +288,15 @@ def _eval_forest_state(state, xt):
     return labels, probs
 
 
+def _pred_labels(pipeline, x):
+    """sklearn predict labels as plain int or str, matching classes_ dtype."""
+    pred = pipeline.predict(x)
+    cl = np.asarray(pipeline.classes_)
+    if cl.dtype.kind in "OUS":
+        return [str(v) for v in pred]
+    return [int(v) for v in pred]
+
+
 def assert_lot1_parity(pipeline, feats, x, kinds=None):
     a = export_artifact(pipeline, feats, kinds)
     est = a["estimator"]
@@ -297,7 +306,7 @@ def assert_lot1_parity(pipeline, feats, x, kinds=None):
                                    pipeline.predict(x), rtol=1e-5, atol=1e-7)
     elif est["kind"] in ("logistic_binary", "logistic_multinomial"):
         labels, probs = _eval_logistic_state(est["state"], xt, est["kind"])
-        assert labels == [int(v) for v in pipeline.predict(x)]
+        assert labels == _pred_labels(pipeline, x)
         if est["kind"] == "logistic_binary":
             np.testing.assert_allclose(probs, pipeline.predict_proba(x), rtol=1e-5, atol=1e-7)
         else:
@@ -307,11 +316,16 @@ def assert_lot1_parity(pipeline, feats, x, kinds=None):
             scores = pipeline.decision_function(x)
             e = np.exp(scores - scores.max(axis=1, keepdims=True))
             np.testing.assert_allclose(probs, e / e.sum(axis=1, keepdims=True), rtol=1e-5, atol=1e-7)
+    elif est["kind"] == "decision_tree_classifier":
+        xt32 = xt.astype(np.float32)
+        probs = np.array([_eval_tree_nodes(est["state"]["nodes"], xt32[r]) for r in range(len(xt32))])
+        np.testing.assert_allclose(probs, pipeline.predict_proba(x), rtol=1e-5, atol=1e-7)
+        assert [est["state"]["classes"][i] for i in np.argmax(probs, axis=1)] == _pred_labels(pipeline, x)
     else:
         assert est["kind"] == "random_forest_classifier", est["kind"]
         labels, probs = _eval_forest_state(est["state"], xt)
         np.testing.assert_allclose(probs, pipeline.predict_proba(x), rtol=1e-5, atol=1e-7)
-        assert labels == [int(v) for v in pipeline.predict(x)]
+        assert labels == _pred_labels(pipeline, x)
     return a
 
 
@@ -794,6 +808,67 @@ for bad_cats in (np.array(["red", "red"], dtype=object),      # duplicate
     try:
         export_preprocessor(enc, 2, cat_kinds2)
         raise AssertionError(f"bad categories exported: {bad_cats.tolist()}")
+    except ValueError:
+        pass
+
+# #101: string class labels on classifiers. LogisticRegression,
+# DecisionTreeClassifier, RandomForestClassifier and ExtraTreesClassifier
+# accept sorted unique string classes_ (ExtraTrees shares the forest
+# operator); SGDClassifier stays integer-only. Parity against the sklearn
+# 1.8.0 oracle for predict and predict-proba, multiclass and binary.
+from sklearn.datasets import load_iris
+iris101 = load_iris()
+xi101 = iris101.data.copy()
+xi101[3, 0] = np.nan
+feats101 = list(iris101.feature_names)
+rows101 = np.array([[np.nan, 3.0, 1.3, 0.2], [6.1, 3.0, 4.9, 1.8]], dtype=np.float64)
+ys101 = np.array(iris101.target_names, dtype=object)[iris101.target]
+
+for est in (LogisticRegression(max_iter=500),
+            DecisionTreeClassifier(max_depth=3, random_state=42),
+            RandomForestClassifier(n_estimators=8, max_depth=4, random_state=42),
+            ExtraTreesClassifier(n_estimators=4, max_depth=3, random_state=0)):
+    p = make_pipeline(SimpleImputer(strategy="mean"), StandardScaler(), est).fit(xi101, ys101)
+    a = assert_lot1_parity(p, feats101, rows101)
+    assert a["estimator"]["state"]["classes"] == ["setosa", "versicolor", "virginica"]
+
+# Binary string labels (["approved", "rejected"]) on logistic_binary.
+ybin_str101 = np.array(["rejected", "approved"], dtype=object)[yc]
+p = make_pipeline(SimpleImputer(), StandardScaler(), LogisticRegression(max_iter=300)).fit(x, ybin_str101)
+a = assert_lot1_parity(p, ["a", "b"], x[:4])
+assert a["estimator"]["kind"] == "logistic_binary"
+assert a["estimator"]["state"]["classes"] == ["approved", "rejected"]
+
+# Rejection cases: boolean/float/mixed/unsorted/duplicate/empty class arrays,
+# and SGDClassifier stays integer-only.
+def must_reject_classes(model, x, y, feats):
+    try:
+        model.fit(x, y)
+    except (ValueError, TypeError):
+        return  # sklearn itself rejects the label type at fit
+    try:
+        export_artifact(model, feats)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unsupported class labels exported")
+
+
+must_reject_classes(make_pipeline(StandardScaler(), LogisticRegression(max_iter=300)),
+                    x, np.array([True, False, True]), ["a", "b"])
+must_reject_classes(make_pipeline(StandardScaler(), SGDClassifier(loss="log_loss", random_state=0)),
+                    x, ybin_str101, ["a", "b"])
+for bad_classes in (np.array([True, False], dtype=bool),              # boolean
+                    np.array([1.5, 2.5], dtype=np.float64),            # float
+                    np.array([0, "one"], dtype=object),               # mixed-type
+                    np.array(["rejected", "approved"], dtype=object), # unsorted
+                    np.array(["a", "a"], dtype=object),               # duplicate
+                    np.array([], dtype=object)):                      # empty
+    p = make_pipeline(StandardScaler(), LogisticRegression(max_iter=300)).fit(x, ybin_str101)
+    p.steps[-1][1].classes_ = bad_classes
+    try:
+        export_artifact(p, ["a", "b"])
+        raise AssertionError(f"bad classes exported: {bad_classes.tolist()}")
     except ValueError:
         pass
 

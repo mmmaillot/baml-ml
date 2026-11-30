@@ -5,8 +5,13 @@
 // The callable fields themselves can be replaced by the caller, but this does not
 // expose or change the factory's captured parameters.
 
-function CopyClassLabels(classes: int[]) -> int[] {
-  let labels: int[] = [];
+function CopyClassLabels(classes: ClassList) -> ClassList {
+  if (classes is int[]) {
+    let labels: int[] = [];
+    for (let label in classes) { labels.push(label); }
+    return labels;
+  }
+  let labels: string[] = [];
   for (let label in classes) { labels.push(label); }
   labels
 }
@@ -17,7 +22,7 @@ function CopyClassLabels(classes: int[]) -> int[] {
 
 class LoadedPipelineModel {
   estimator_kind string
-  classes int[]
+  classes ClassList
   predict_fn: (ExecutionInput, string[]) -> PipelineResult throws never
   proba_fn: (ExecutionInput, string[]) -> PipelineResult throws never
   function predict(self, input: ExecutionInput, features: string[]) -> PipelineResult {
@@ -52,12 +57,12 @@ function BuildLoadedPipeline(a: FittedPipelineArtifact, observation: Observation
     classes: CopyClassLabels(EstimatorClasses(a.estimator)),
     predict_fn: (input: ExecutionInput, features: string[]) -> PipelineResult {
       PredictLoadedPipeline(PipelineTraceCells(input, observation), TracePrivate<ExecutionInput> { value: input }, features, id, names, state, observation, "predict", $trace = model_opts) catch (e) {
-        let f: InferenceFailure => PipelineResult { ok: false, values: [], labels: [], probs: [], error: f.message }
+        let f: InferenceFailure => PipelineResult { ok: false, values: [], labels: EmptyClassList(), probs: [], error: f.message }
       }
     },
     proba_fn: (input: ExecutionInput, features: string[]) -> PipelineResult {
       PredictLoadedPipeline(PipelineTraceCells(input, observation), TracePrivate<ExecutionInput> { value: input }, features, id, names, state, observation, "predict-proba", $trace = model_opts) catch (e) {
-        let f: InferenceFailure => PipelineResult { ok: false, values: [], labels: [], probs: [], error: f.message }
+        let f: InferenceFailure => PipelineResult { ok: false, values: [], labels: EmptyClassList(), probs: [], error: f.message }
       }
     }
   }

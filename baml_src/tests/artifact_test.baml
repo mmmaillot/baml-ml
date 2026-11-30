@@ -170,7 +170,11 @@ test "prepared_models_own_state_and_outputs_do_not_alias" {
   let st = a.estimator.state;
   if (st is LogisticState) { st.weights[0][0] = 100.0; st.intercepts[0] = 20.0; }
   let m2 = PreparePipelineModel(baml.json.stringify(a));
-  if (st is LogisticState) { st.weights[0][0] = float.nan(); st.classes[0] = -999; }
+  if (st is LogisticState) {
+    st.weights[0][0] = float.nan();
+    let cls = st.classes;
+    if (cls is int[]) { cls[0] = -999; }
+  }
   a.features[0] = "changed";
   r.probs[0][0] = 123.0;
   x[0][0] = 6.0;

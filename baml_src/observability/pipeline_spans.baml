@@ -6,7 +6,7 @@ function ObservedForestTraversal(x: float[][], state: TracePrivate<ForestClassif
 
 class PipelineRun {
   values float[]
-  labels int[]
+  labels ClassList
   probs float[][]
 }
 
@@ -14,7 +14,7 @@ class PipelineRun {
 class PipelineResult {
   ok bool
   values float[]
-  labels int[]
+  labels ClassList
   probs float[][]
   error string
 }
@@ -263,7 +263,7 @@ function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation
       throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
     }
     let r = ObservedLinear(x, TracePrivate<LinearRegressionModel> { value: LinearRegressionModel { coefficients: st.weights[0], intercept: st.intercepts[0], n_features: e.n_features_in } }, $trace = opts);
-    return PipelineRun { values: r.value, labels: [], probs: [] };
+    return PipelineRun { values: r.value, labels: EmptyClassList(), probs: [] };
   }
   if (st is LogisticState) {
     let model = PipelineLogisticModel(e);

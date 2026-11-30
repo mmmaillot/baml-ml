@@ -10,7 +10,7 @@ function AdaptivePipeline(model: ExecutableModel, policy: AdaptivePolicy) -> Loa
                     return PipelineResult {
                         ok: false,
                         values: [],
-                        labels: [],
+                        labels: EmptyClassList(),
                         probs: [],
                         error: f.message,
                     };
@@ -37,7 +37,7 @@ function AdaptivePipeline(model: ExecutableModel, policy: AdaptivePolicy) -> Loa
                     return PipelineResult {
                         ok: false,
                         values: [],
-                        labels: [],
+                        labels: EmptyClassList(),
                         probs: [],
                         error: f.message,
                     };
@@ -46,7 +46,7 @@ function AdaptivePipeline(model: ExecutableModel, policy: AdaptivePolicy) -> Loa
             PipelineResult {
                 ok: true,
                 values: [],
-                labels: [],
+                labels: EmptyClassList(),
                 probs: r.probabilities,
                 error: "",
             }

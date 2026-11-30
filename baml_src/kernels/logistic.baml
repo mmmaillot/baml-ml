@@ -3,7 +3,7 @@
 
 
 class LogisticRegressionModel {
-  classes int[]
+  classes ClassList
   weights float[][]
   intercepts float[]
   n_features int
@@ -18,7 +18,8 @@ class ProbaResult {
 
 
 function EmptyLogRegModel() -> LogisticRegressionModel {
-  LogisticRegressionModel { classes: [], weights: [], intercepts: [], n_features: 0 }
+  let empty: int[] = [];
+  LogisticRegressionModel { classes: empty, weights: [], intercepts: [], n_features: 0 }
 }
 
 // Stable softmax: subtract the largest logit before exponentiation.
@@ -47,7 +48,7 @@ function SoftmaxRow(logits: float[]) -> float[] {
 
 function ModelRowLogits(row: float[], model: LogisticRegressionModel) -> float[] {
   let out: float[] = [];
-  for (let k = 0; k < model.classes.length(); k += 1) {
+  for (let k = 0; k < ClassListLength(model.classes); k += 1) {
     out.push(model.intercepts[k] + DotUnchecked(model.weights[k], row));
   }
   out
@@ -62,7 +63,7 @@ function LogRegPredictProba(x: float[][], model: LogisticRegressionModel) -> Pro
 
 function LogRegPredictProbaCore(x: float[][], model: LogisticRegressionModel, finite_input: bool, validated_state: bool = false) -> ProbaResult {
   let err = "";
-  if (!validated_state && (model.n_features <= 0 || model.classes.length() < 2 || model.weights.length() != model.classes.length() || model.intercepts.length() != model.classes.length())) {
+  if (!validated_state && (model.n_features <= 0 || ClassListLength(model.classes) < 2 || model.weights.length() != ClassListLength(model.classes) || model.intercepts.length() != ClassListLength(model.classes))) {
     err = "logreg_predict_proba: invalid fitted model state";
   }
   if (!validated_state && err == "") {
@@ -111,30 +112,30 @@ function LogRegPredictProbaCore(x: float[][], model: LogisticRegressionModel, fi
 }
 
 
-function LogRegPredict(x: float[][], model: LogisticRegressionModel) -> IntArrayResult {
+function LogRegPredict(x: float[][], model: LogisticRegressionModel) -> ClassArrayResult {
   LogRegPredictCore(x, model, false)
 }
 
 
-function LogRegPredictCore(x: float[][], model: LogisticRegressionModel, finite_input: bool) -> IntArrayResult {
+function LogRegPredictCore(x: float[][], model: LogisticRegressionModel, finite_input: bool) -> ClassArrayResult {
   let pr = LogRegPredictProbaCore(x, model, finite_input);
   let err = pr.error;
-  let out: int[] = [];
+  let best: int[] = [];
   if (err == "") {
     for (let i = 0; i < pr.probs.length(); i += 1) {
-      let best = 0;
-      for (let k = 1; k < model.classes.length(); k += 1) {
-        if (pr.probs[i][k] > pr.probs[i][best]) {
-          best = k;
+      let b = 0;
+      for (let k = 1; k < ClassListLength(model.classes); k += 1) {
+        if (pr.probs[i][k] > pr.probs[i][b]) {
+          b = k;
         }
       }
-      out.push(model.classes[best]);
+      best.push(b);
     }
   }
   if (err == "") {
-    IntArrayResult { ok: true, value: out, error: "" }
+    ClassArrayResult { ok: true, value: BestLabels(model.classes, best), error: "" }
   } else {
-    IntArrayResult { ok: false, value: [], error: err }
+    ClassArrayResult { ok: false, value: BestLabels(model.classes, []), error: err }
   }
 }
 

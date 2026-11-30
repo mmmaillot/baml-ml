@@ -140,7 +140,11 @@ def main():
         pred = pipeline.predict(x)
         entry = {"input": batch, "is_classifier": hasattr(pipeline, "predict_proba")}
         if entry["is_classifier"]:
-            entry["predict_labels"] = [int(v) for v in pred]
+            cl = np.asarray(pipeline.classes_)
+            if cl.dtype.kind in "OUS":
+                entry["predict_labels"] = [str(v) for v in pred]
+            else:
+                entry["predict_labels"] = [int(v) for v in pred]
             entry["predict_proba"] = pipeline.predict_proba(x).tolist()
         else:
             entry["predict_values"] = [float(v) for v in pred]
@@ -548,6 +552,26 @@ def build_fixtures():
         ct_ord_f, hetero_features, hetero_kinds,
         {"features": hetero_features, "rows": [[25.0, 55000.0, "paris"], [30.0, 40000.0, "berlin"]]},
     )
+
+    # #101: string class labels on LogisticRegression, DecisionTreeClassifier
+    # and RandomForestClassifier — multiclass (iris names) and binary
+    # (approved/rejected).
+    iris_names = np.array(["setosa", "versicolor", "virginica"], dtype=object)
+    ys = iris_names[yi]
+    str_logreg = make_pipeline(SimpleImputer(strategy="mean"), StandardScaler(),
+                               LogisticRegression(max_iter=500)).fit(xi, ys)
+    fixtures["v3-strlabels-logreg"] = (str_logreg, IRIS_FEATURES, None, iris_rows)
+    str_tree = make_pipeline(SimpleImputer(strategy="mean"),
+                             DecisionTreeClassifier(max_depth=3, random_state=42)).fit(xi, ys)
+    fixtures["v3-strlabels-tree"] = (str_tree, IRIS_FEATURES, None, iris_rows)
+    str_forest = make_pipeline(SimpleImputer(), StandardScaler(),
+                               RandomForestClassifier(n_estimators=8, max_depth=4, random_state=42)).fit(xi, ys)
+    fixtures["v3-strlabels-forest"] = (str_forest, IRIS_FEATURES, None, iris_rows)
+    mask = yi < 2
+    ybin_str = np.array(["rejected", "approved"], dtype=object)[yi[mask]]
+    str_bin = make_pipeline(SimpleImputer(), StandardScaler(),
+                            LogisticRegression(max_iter=300)).fit(xi[mask], ybin_str)
+    fixtures["v3-strlabels-binary-logreg"] = (str_bin, IRIS_FEATURES, None, iris_rows)
     return fixtures
 
 

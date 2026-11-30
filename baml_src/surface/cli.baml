@@ -6,8 +6,8 @@ class BatchOutput {
   model_id string
   estimator_kind string
   operation string
-  classes int[]
-  predictions: float[] | int[] | float[][]
+  classes ClassList
+  predictions: float[] | int[] | string[] | float[][]
 }
 
 
@@ -27,7 +27,7 @@ function FailOnHandleError(ok: bool, error: string) -> void {
   if (!ok) { throw baml.errors.InvalidArgument { message: error }; }
 }
 
-function BatchOutputOf(model_id: string, estimator_kind: string, operation: Operation, classes: int[], predictions: float[] | int[] | float[][]) -> BatchOutput {
+function BatchOutputOf(model_id: string, estimator_kind: string, operation: Operation, classes: ClassList, predictions: float[] | int[] | string[] | float[][]) -> BatchOutput {
   BatchOutput { schema_version: 1, model_id: model_id, estimator_kind: estimator_kind, operation: OperationName(operation), classes: classes, predictions: predictions }
 }
 
@@ -113,7 +113,8 @@ function RunPipelineBatch(raw_model: string, raw_input: string, operation: Opera
   let r = m.predict(execution, input.features);
   FailOnHandleError(r.ok, r.error);
   if (a.estimator.kind == "linear") {
-    return BatchOutputOf(a.model_id, a.estimator.kind, operation, [], r.values);
+    let no_classes: int[] = [];
+    return BatchOutputOf(a.model_id, a.estimator.kind, operation, no_classes, r.values);
   }
   BatchOutputOf(a.model_id, a.estimator.kind, operation, classes, r.labels)
 }

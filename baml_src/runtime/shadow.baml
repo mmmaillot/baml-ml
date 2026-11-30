@@ -2,7 +2,7 @@
 class ShadowInput {
     features: string[],
     rows: (float | string | null)[][],
-    classes: int[]?,
+    classes: ClassList?,
 }
 
 
@@ -25,8 +25,8 @@ class ShadowOutput {
     estimator_kind: string,
     champion_model_id: string,
     challenger_model_id: string,
-    classes: int[],
-    predictions: float[] | int[] | float[][],
+    classes: ClassList,
+    predictions: float[] | int[] | string[] | float[][],
     summary: ShadowSummary,
 }
 
@@ -61,6 +61,13 @@ function CheckShadowCompatibility(
         };
     }
     let input_classes = input.classes;
+    if (
+        (champion.classes is int[]) != (challenger.classes is int[])
+    ) {
+        throw baml.errors.InvalidArgument {
+            message: "shadow: class label kind mismatch (int vs string)",
+        };
+    }
     if (
         champion.classes != challenger.classes
             || (input_classes != null && champion.classes != input_classes)
