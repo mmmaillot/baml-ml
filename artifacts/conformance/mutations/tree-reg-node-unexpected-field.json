@@ -1,0 +1,167 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "age",
+    "sex",
+    "bmi",
+    "bp",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric",
+    "numeric"
+  ],
+  "steps": [
+    {
+      "kind": "simple_imputer",
+      "n_features_in": 10,
+      "n_features_out": 10,
+      "state": {
+        "strategy": "mean",
+        "value_kind": "numeric",
+        "statistics": [
+          -1.4442946587318214e-18,
+          2.5432145077669025e-18,
+          9.22810442174453e-05,
+          -4.854085961737817e-17,
+          -1.4285958037456057e-17,
+          3.8988106358266064e-17,
+          -6.0283603147067325e-18,
+          -1.7880995829299397e-17,
+          9.168131311949822e-17,
+          1.351769532156814e-17
+        ],
+        "fill_strings": []
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "decision_tree_regressor",
+    "n_features_in": 10,
+    "state": {
+      "nodes": [
+        {
+          "left": 1,
+          "right": 8,
+          "feature": 8,
+          "threshold": -0.0037611760199069977,
+          "value": 0.0,
+          "bogus": 1
+        },
+        {
+          "left": 2,
+          "right": 5,
+          "feature": 2,
+          "threshold": 0.0061888848431408405,
+          "value": 0.0
+        },
+        {
+          "left": 3,
+          "right": 4,
+          "feature": 6,
+          "threshold": 0.021027816459536552,
+          "value": 0.0
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "value": 108.80459770114942
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "value": 83.36904761904762
+        },
+        {
+          "left": 6,
+          "right": 7,
+          "feature": 0,
+          "threshold": -0.07998159155249596,
+          "value": 0.0
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "value": 274.0
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "value": 154.66666666666666
+        },
+        {
+          "left": 9,
+          "right": 12,
+          "feature": 2,
+          "threshold": 0.014811381697654724,
+          "value": 0.0
+        },
+        {
+          "left": 10,
+          "right": 11,
+          "feature": 2,
+          "threshold": -0.021834230050444603,
+          "value": 0.0
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "value": 137.6904761904762
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "value": 176.86486486486487
+        },
+        {
+          "left": 13,
+          "right": 14,
+          "feature": 2,
+          "threshold": 0.06870198622345924,
+          "value": 0.0
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "value": 208.57142857142858
+        },
+        {
+          "left": -1,
+          "right": -1,
+          "feature": -2,
+          "threshold": -2.0,
+          "value": 268.8709677419355
+        }
+      ]
+    }
+  },
+  "model_id": "1552e41b3595759b096d2a2c4dff0b3b71182872b19f88046834e5fbe1fe13f2"
+}

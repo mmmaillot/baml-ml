@@ -30,7 +30,20 @@ class ForestState {
 // Decode picks the best-matching variant; kind/state agreement is validated
 // explicitly at load, so overlapping linear/logistic payloads stay distinct.
 
-type EstimatorState = LinearState | LogisticState | TreeState | ForestState
+// Regression tree/forest wire states carry no top-level n_features (the
+// estimator header owns it), mirroring TreeState vs TreeClassifierState; the
+// kernel states TreeRegressorState / ForestRegressorState live in kernels/
+// (tree.baml, forest.baml) and re-add n_features at runtime.
+
+class TreeRegressorWireState {
+  nodes TreeRegressorNode[]
+}
+
+class ForestRegressorWireState {
+  trees TreeRegressorState[]
+}
+
+type EstimatorState = LinearState | LogisticState | TreeState | ForestState | TreeRegressorWireState | ForestRegressorWireState
 
 
 // Atomic (non-recursive) step payloads allowed inside a column transformer
@@ -76,7 +89,7 @@ class PipelineStep {
 
 
 class PipelineEstimator {
-  kind string // "linear" | "logistic_binary" | "logistic_multinomial" | "decision_tree_classifier" | "random_forest_classifier"
+  kind string // "linear" | "logistic_binary" | "logistic_multinomial" | "decision_tree_classifier" | "random_forest_classifier" | "decision_tree_regressor" | "random_forest_regressor"
   n_features_in int
   state EstimatorState
 }

@@ -69,6 +69,8 @@ CONTRACT_SPANS = [
     "ObservedLabels",
     "ObservedTreeTraversal",
     "ObservedForestTraversal",
+    "ObservedTreeRegression",
+    "ObservedForestRegression",
     "RunAdaptive",
     "RunAdaptiveCells",
     "RunSelectiveModel",

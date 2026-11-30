@@ -98,3 +98,77 @@ function ForestPredictCore(x: float[][], f: ForestClassifierState, capture_leave
 // tree; together with the load record and preprocessed inputs these
 // reconstruct any tree path, split feature and threshold.
 
+// Regression forest: ordered regression trees sharing n_features.
+// sklearn RandomForestRegressor.predict is the arithmetic mean of the base
+// tree leaf values, accumulated sequentially in estimator order.
+
+class ForestRegressorState {
+  n_features int
+  trees TreeRegressorState[]
+}
+
+
+class ForestRegressorBatchResult {
+  values float[]
+  leaves int[][] // per-row per-tree leaf IDs (Full capture)
+  leaf_values float[][] // per-row per-tree leaf values (Full capture only, internal for Lot 3 triggers)
+}
+
+
+function ForestRegressorStateError(f: ForestRegressorState) -> string {
+  let n = f.n_features;
+  if (n <= 0 || f.trees.length() == 0) {
+    return "forest: invalid dimensions";
+  }
+  for (let t = 0; t < f.trees.length(); t += 1) {
+    let tree = f.trees[t];
+    if (tree.n_features != n) {
+      return "forest: tree " + t.to_string() + " dimensions differ from the forest";
+    }
+    let err = TreeRegressorStateError(tree);
+    if (err != "") { return "forest: tree " + t.to_string() + ": " + err; }
+  }
+  ""
+}
+
+// Internal: topology and state have already been validated. Preprocessed
+// dense features are cast to binary32 once per row and shared by all trees.
+
+function ForestRegressorPredictCore(x: float[][], f: ForestRegressorState, capture_leaves: bool) -> ForestRegressorBatchResult throws InferenceFailure {
+  let d = CheckFiniteMatrix(x);
+  if (!d.ok || d.cols != f.n_features) {
+    throw InferenceFailure { stage: "forest_traversal", message: "forest: invalid finite input matrix" };
+  }
+  let n_trees = f.trees.length();
+  let values: float[] = [];
+  let leaves: int[][] = [];
+  let leaf_values: float[][] = [];
+  for (let i = 0; i < x.length(); i += 1) {
+    let row: float[] = [];
+    for (let j = 0; j < d.cols; j += 1) {
+      let v = TreeRoundFloat32(x[i][j]);
+      if (!IsFinite(v)) {
+        throw InferenceFailure { stage: "forest_traversal", message: "forest: float32 input overflow" };
+      }
+      row.push(v);
+    }
+    let acc = 0.0;
+    let row_leaves: int[] = [];
+    let row_values: float[] = [];
+    for (let t = 0; t < n_trees; t += 1) {
+      let tree = f.trees[t];
+      let id = TreeRegressorTraverse(row, tree.nodes, false).leaf;
+      let v = tree.nodes[id].value;
+      acc = acc + v;
+      if (capture_leaves) { row_leaves.push(id); row_values.push(v); }
+    }
+    let mean = acc / n_trees;
+    if (!IsFinite(mean)) {
+      throw InferenceFailure { stage: "forest_traversal", message: "forest: prediction is not finite" };
+    }
+    values.push(mean);
+    if (capture_leaves) { leaves.push(row_leaves); leaf_values.push(row_values); }
+  }
+  ForestRegressorBatchResult { values: values, leaves: leaves, leaf_values: leaf_values }
+}
+

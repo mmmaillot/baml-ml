@@ -68,7 +68,9 @@ function EstimatorStateKeys(kind: string) -> string[] {
   if (kind == "linear") { return ["weights", "intercepts"]; }
   if (kind == "logistic_binary" || kind == "logistic_multinomial") { return ["weights", "intercepts", "classes"]; }
   if (kind == "decision_tree_classifier") { return ["classes", "nodes"]; }
-  ["classes", "trees"]
+  if (kind == "decision_tree_regressor") { return ["nodes"]; }
+  if (kind == "random_forest_classifier") { return ["classes", "trees"]; }
+  ["trees"]
 }
 
 // Class label arrays are homogeneous and non-empty: all int or all string.
@@ -93,23 +95,27 @@ function JsonClassesWireError(v: json?) -> string {
 }
 
 function AnyOtherEstimatorState(m: map<string, json>, kind: string) -> bool {
-  for (let other in ["linear", "logistic_binary", "logistic_multinomial", "decision_tree_classifier", "random_forest_classifier"]) {
+  for (let other in ["linear", "logistic_binary", "logistic_multinomial", "decision_tree_classifier", "random_forest_classifier", "decision_tree_regressor", "random_forest_regressor"]) {
     if (other != kind && KeysEqual(m, EstimatorStateKeys(other))) { return true; }
   }
   false
 }
 
 
-function TreeNodesWireError(nodes: json[]?) -> string {
+// Tree nodes carry exactly left/right/feature/threshold plus one leaf payload
+// key ("probabilities" for classifiers, "value" for regressors).
+
+function TreeNodesWireError(nodes: json[]?, leaf_key: string) -> string {
   if (nodes == null) { return "artifact: tree nodes must be an array"; }
+  let keys = ["left", "right", "feature", "threshold", leaf_key];
   for (let i = 0; i < nodes.length(); i += 1) {
     let n = JsonMap(nodes[i]);
     if (n == null) { return "artifact: tree node must be an object"; }
     // Common case: the exact count and all five required keys are present.
     // Use the general diagnostic on malformed nodes to name the bad field.
     if (n.length() != 5 || n.get("left") == null || n.get("right") == null
-        || n.get("feature") == null || n.get("threshold") == null || n.get("probabilities") == null) {
-      let err = ObjectFieldsError(n, ["left", "right", "feature", "threshold", "probabilities"], "tree node");
+        || n.get("feature") == null || n.get("threshold") == null || n.get(leaf_key) == null) {
+      let err = ObjectFieldsError(n, keys, "tree node");
       if (err != "") { return err; }
     }
   }
@@ -195,7 +201,8 @@ function EstimatorWireError(m: map<string, json>?) -> string {
   let kind = JsonStr(m["kind"]);
   if (kind == null) { return "artifact: estimator kind must be a string"; }
   if (kind != "linear" && kind != "logistic_binary" && kind != "logistic_multinomial"
-      && kind != "decision_tree_classifier" && kind != "random_forest_classifier") {
+      && kind != "decision_tree_classifier" && kind != "random_forest_classifier"
+      && kind != "decision_tree_regressor" && kind != "random_forest_regressor") {
     return "artifact: unsupported estimator";
   }
   let st = JsonMap(m["state"]);
@@ -205,6 +212,8 @@ function EstimatorWireError(m: map<string, json>?) -> string {
     let what = if (kind == "linear") { "linear state" }
       else if (kind == "logistic_binary" || kind == "logistic_multinomial") { "logistic state" }
       else if (kind == "decision_tree_classifier") { "tree state" }
+      else if (kind == "decision_tree_regressor") { "regression tree state" }
+      else if (kind == "random_forest_regressor") { "regression forest state" }
       else { "forest state" };
     return ObjectFieldsError(st, EstimatorStateKeys(kind), what);
   }
@@ -213,7 +222,10 @@ function EstimatorWireError(m: map<string, json>?) -> string {
     if (err != "") { return err; }
   }
   if (kind == "decision_tree_classifier") {
-    return TreeNodesWireError(JsonArr(st["nodes"]));
+    return TreeNodesWireError(JsonArr(st["nodes"]), "probabilities");
+  }
+  if (kind == "decision_tree_regressor") {
+    return TreeNodesWireError(JsonArr(st["nodes"]), "value");
   }
   if (kind == "random_forest_classifier") {
     let trees = JsonArr(st["trees"]);
@@ -225,7 +237,20 @@ function EstimatorWireError(m: map<string, json>?) -> string {
       if (err != "") { return err; }
       let errc = JsonClassesWireError(tm["classes"]);
       if (errc != "") { return errc; }
-      let err2 = TreeNodesWireError(JsonArr(tm["nodes"]));
+      let err2 = TreeNodesWireError(JsonArr(tm["nodes"]), "probabilities");
+      if (err2 != "") { return err2; }
+    }
+    return "";
+  }
+  if (kind == "random_forest_regressor") {
+    let trees = JsonArr(st["trees"]);
+    if (trees == null) { return "artifact: forest trees must be an array"; }
+    for (let t = 0; t < trees.length(); t += 1) {
+      let tm = JsonMap(trees[t]);
+      if (tm == null) { return "artifact: forest tree must be an object"; }
+      let err = ObjectFieldsError(tm, ["n_features", "nodes"], "forest tree");
+      if (err != "") { return err; }
+      let err2 = TreeNodesWireError(JsonArr(tm["nodes"]), "value");
       if (err2 != "") { return err2; }
     }
     return "";

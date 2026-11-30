@@ -110,6 +110,90 @@ function TreeStateError(t: TreeClassifierState) -> string {
   ""
 }
 
+// Regression tree: flat nodes array with a scalar finite leaf value.
+class TreeRegressorNode {
+  left int
+  right int
+  feature int
+  threshold float
+  value float // scalar leaf value (finite); unused on split nodes
+}
+
+
+class TreeRegressorState {
+  n_features int
+  nodes TreeRegressorNode[]
+}
+
+
+class TreeRegressorBatchResult {
+  values float[]
+  leaves int[]
+  paths int[][]
+}
+
+// Same topology rules as the classifier tree (forward-only edges, single
+// parent per non-root node), with a finite scalar value on every leaf.
+
+function TreeRegressorStateError(t: TreeRegressorState) -> string {
+  let n = t.nodes.length();
+  if (t.n_features <= 0 || n == 0) { return "tree: invalid dimensions"; }
+  let parents: int[] = [];
+  for (let i = 0; i < n; i += 1) { parents.push(0); }
+  for (let i = 0; i < n; i += 1) {
+    let node = t.nodes[i];
+    if (node.left == -1 && node.right == -1) {
+      if (node.feature != -2 || node.threshold != -2.0 || !IsFinite(node.value)) { return "tree: malformed leaf"; }
+    } else {
+      if (node.left <= i || node.right <= i || node.left >= n || node.right >= n || node.left == node.right) { return "tree: invalid child edge"; }
+      if (node.feature < 0 || node.feature >= t.n_features || !IsFinite(node.threshold)) { return "tree: malformed split"; }
+      parents[node.left] = parents[node.left] + 1;
+      parents[node.right] = parents[node.right] + 1;
+    }
+  }
+  for (let i = 1; i < n; i += 1) {
+    if (parents[i] != 1) { return "tree: shared or unreachable node"; }
+  }
+  ""
+}
+
+// Internal: state validated, row already rounded to binary32.
+
+function TreeRegressorTraverse(row: float[], nodes: TreeRegressorNode[], capture_path: bool) -> TreeRowTrace {
+  let id = 0;
+  let path: int[] = [];
+  if (capture_path) { path.push(0); }
+  while (nodes[id].left != -1) {
+    let node = nodes[id];
+    id = if (row[node.feature] <= node.threshold) { node.left } else { node.right };
+    if (capture_path) { path.push(id); }
+  }
+  TreeRowTrace { leaf: id, path: path }
+}
+
+// Internal: topology and state have already been validated.
+
+function TreeRegressorPredictCore(x: float[][], t: TreeRegressorState, capture_path: bool) -> TreeRegressorBatchResult throws InferenceFailure {
+  let d = CheckFiniteMatrix(x);
+  if (!d.ok || d.cols != t.n_features) { throw InferenceFailure { stage: "tree_traversal", message: "tree: invalid finite input matrix" }; }
+  let values: float[] = [];
+  let leaves: int[] = [];
+  let paths: int[][] = [];
+  for (let i = 0; i < x.length(); i += 1) {
+    let row: float[] = [];
+    for (let j = 0; j < d.cols; j += 1) {
+      let v = TreeRoundFloat32(x[i][j]);
+      if (!IsFinite(v)) { throw InferenceFailure { stage: "tree_traversal", message: "tree: float32 input overflow" }; }
+      row.push(v);
+    }
+    let trace = TreeRegressorTraverse(row, t.nodes, capture_path);
+    values.push(t.nodes[trace.leaf].value);
+    leaves.push(trace.leaf);
+    if (capture_path) { paths.push(trace.path); }
+  }
+  TreeRegressorBatchResult { values: values, leaves: leaves, paths: paths }
+}
+
 // Checked experimental entry point. Returns paths as evidence for the next
 // story; production capture policy and prepared state are not implemented yet.
 

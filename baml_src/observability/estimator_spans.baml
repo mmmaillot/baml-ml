@@ -51,6 +51,18 @@ function ObservedTreeTraversal(x: float[][], state: TracePrivate<TreeClassifierS
 }
 
 
+// @contract(btel-v1)
+function ObservedTreeRegression(x: float[][], state: TracePrivate<TreeRegressorState>, capture_path: bool) -> TreeRegressorBatchResult throws InferenceFailure {
+  TreeRegressorPredictCore(x, state.value, capture_path, $trace = trace.timing())
+}
+
+
+// @contract(btel-v1)
+function ObservedForestRegression(x: float[][], state: TracePrivate<ForestRegressorState>, capture_leaves: bool) -> ForestRegressorBatchResult throws InferenceFailure {
+  ForestRegressorPredictCore(x, state.value, capture_leaves, $trace = trace.timing())
+}
+
+
 function ClassLabels(scores: float[][], classes: ClassList) -> ClassList {
   let best: int[] = [];
   for (let i = 0; i < scores.length(); i += 1) {
@@ -62,3 +74,79 @@ function ClassLabels(scores: float[][], classes: ClassList) -> ClassList {
   }
   BestLabels(classes, best)
 }
+
+class PipelineRun {
+  values float[]
+  labels ClassList
+  probs float[][]
+}
+
+
+class PipelineResult {
+  ok bool
+  values float[]
+  labels ClassList
+  probs float[][]
+  error string
+}
+
+
+// The estimator consumes a dense finite float64 matrix; missing or
+// non-numeric values that survived preprocessing are rejected here.
+
+function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation: Operation, full: bool, compute_probs: bool, opts: trace.Options) -> PipelineRun throws InferenceFailure {
+  let e = a.estimator;
+  let st = e.state;
+  if (st is LinearState) {
+    if (operation == Operation.PredictProba) {
+      throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
+    }
+    let r = ObservedLinear(x, TracePrivate<LinearRegressionModel> { value: LinearRegressionModel { coefficients: st.weights[0], intercept: st.intercepts[0], n_features: e.n_features_in } }, $trace = opts);
+    return PipelineRun { values: r.value, labels: EmptyClassList(), probs: [] };
+  }
+  if (st is LogisticState) {
+    let model = PipelineLogisticModel(e);
+    let scores = ObservedDecisionScores(x, TracePrivate<LogisticRegressionModel> { value: model }, $trace = opts);
+    if (operation == Operation.PredictProba) {
+      let p = ObservedSoftmax(scores, $trace = opts);
+      return PipelineRun { values: [], labels: ClassLabels(scores, st.classes), probs: p.probs };
+    }
+    let l = ObservedLabels(scores, st.classes, $trace = opts);
+    let probs: float[][] = [];
+    if (compute_probs) {
+      for (let i = 0; i < scores.length(); i += 1) { probs.push(SoftmaxRow(scores[i])); }
+    }
+    return PipelineRun { values: [], labels: l.value, probs: probs };
+  }
+  if (st is TreeState) {
+    let r = ObservedTreeTraversal(x, TracePrivate<TreeClassifierState> { value: TreeClassifierState { n_features: e.n_features_in, classes: st.classes, nodes: st.nodes } }, full, $trace = opts);
+    return PipelineRun { values: [], labels: r.labels, probs: r.probs };
+  }
+  if (st is ForestState) {
+    let r = ObservedForestTraversal(x, TracePrivate<ForestClassifierState> { value: ForestClassifierState { n_features: e.n_features_in, classes: st.classes, trees: st.trees } }, full, $trace = opts);
+    return PipelineRun { values: [], labels: r.labels, probs: r.probs };
+  }
+  if (st is TreeRegressorWireState) {
+    if (operation == Operation.PredictProba) {
+      throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
+    }
+    let r = ObservedTreeRegression(x, TracePrivate<TreeRegressorState> { value: TreeRegressorState { n_features: e.n_features_in, nodes: st.nodes } }, full, $trace = opts);
+    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] };
+  }
+  if (st is ForestRegressorWireState) {
+    if (operation == Operation.PredictProba) {
+      throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
+    }
+    let r = ObservedForestRegression(x, TracePrivate<ForestRegressorState> { value: ForestRegressorState { n_features: e.n_features_in, trees: st.trees } }, full, $trace = opts);
+    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] };
+  }
+  throw InferenceFailure { stage: "prediction", message: "artifact: unsupported estimator" };
+}
+
+
+// @contract(btel-v1)
+function PipelineModelLoaded(artifact: FittedPipelineArtifact) -> void {}
+
+
+// Internal: caller owns the validated artifact and resolved policy.
+

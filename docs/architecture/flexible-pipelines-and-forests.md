@@ -29,7 +29,7 @@ steps: [                           // 0..N typed operator steps, ordered
   { kind: "column_transformer", n_features_in, n_features_out,
     state: { branches: [{ name, columns, mode, steps: [AtomicStep] }], remainder, remainder_columns } }
 ]
-estimator: { kind, n_features_in, state }   // state: LinearState | LogisticState | TreeState | ForestState
+estimator: { kind, n_features_in, state }   // state: LinearState | LogisticState | TreeState | ForestState | TreeRegressorWireState | ForestRegressorWireState
 ```
 
 Branch `steps` are atomic (`AtomicStep`: imputer/scalers/one-hot/ordinal/selector only), so a
@@ -37,7 +37,8 @@ nested `ColumnTransformer` is rejected by type construction in addition to
 validation.
 
 - Estimator kinds: `linear`, `logistic_binary`, `logistic_multinomial`,
-  `decision_tree_classifier`, `random_forest_classifier`.
+  `decision_tree_classifier`, `random_forest_classifier`,
+  `decision_tree_regressor`, `random_forest_regressor`.
 - Heterogeneous batch rows are `(float | string | null)[][]`, decoded into a
   unified cell matrix and validated per column kind at request time
   (`InferenceFailure { stage: "input_validation" }` on type mismatch,
@@ -58,6 +59,14 @@ validation.
   order for the default `n_jobs=1`; parallel accumulation can reorder the
   floating-point sum, so this is not a cross-backend bitwise guarantee),
   `predict` is the argmax with first-class tie breaking.
+- Regression trees/forests (`decision_tree_regressor`,
+  `random_forest_regressor`) reuse the same validated binary32 tree core
+  with flat nodes carrying a scalar finite leaf `value` (leaves are
+  `feature=-2, threshold=-2.0`); `predict` returns the leaf value (tree) or
+  the sequential arithmetic mean of per-tree leaf values in estimator order
+  (forest), bit-exact against sklearn 1.8.0 `n_jobs=1`; `predict-proba` is
+  rejected on regression kinds. Per-row leaf IDs and per-tree leaf values
+  are captured in `Full` for lot 3.
 
 ## Strict rejection over approximation
 
@@ -70,7 +79,8 @@ other than `null`/`first`/`if_binary`, ordinal `handle_unknown` other than
 non-finite ordinal `encoded_missing_value`, empty/duplicate/non-integral ordinal
 categories, `transformer_weights`, nested column
 transformers, callable/regex column selectors, arbitrary
-`FunctionTransformer` branches, multi-output forests, mixed-type/boolean/float/unsorted/duplicate/empty class arrays (classifier `classes` are a homogeneous sorted-unique `int[]` or `string[]`),
+`FunctionTransformer` branches, multi-output forests, multi-output regression trees/forests and non-finite
+regression leaf values, mixed-type/boolean/float/unsorted/duplicate/empty class arrays (classifier `classes` are a homogeneous sorted-unique `int[]` or `string[]`),
 OvR/liblinear logistic, scalers on categorical input, nonpositive/non-finite
 affine scales, invalid `feature_range`/clip bounds, selector indices that are
 empty/unsorted/out-of-bounds, and any dimension-chain mismatch. `StandardScaler`
@@ -100,7 +110,9 @@ spans `ObservedColumnTransformerBranch` carrying `baml_ml.branch_name` (branch
 sub-steps keep their step-tagged spans and inherit the branch metadata).
 Terminal estimators reuse `ObservedLinear`, `ObservedDecisionScores` /
 `ObservedSoftmax` / `ObservedLabels`, `ObservedTreeTraversal` and the single
-batch span `ObservedForestTraversal`. All modes (`Timing`, `Semantic`, `Full`,
+batch span `ObservedForestTraversal`; regression trees/forests use
+`ObservedTreeRegression` / `ObservedForestRegression` (per-row leaf IDs, and
+per-tree leaf values for forests, in `Full`). All modes (`Timing`, `Semantic`, `Full`,
 `Adaptive`, `BAML_TELEMETRY=off`) and same-family `shadow` (matching
 `estimator_kind`, ordered `features`, ordered `classes`; the artifact itself is
 versionless) are supported. `Adaptive` fires `missing_input` on null

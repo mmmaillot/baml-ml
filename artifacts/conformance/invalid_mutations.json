@@ -10,6 +10,14 @@
       "file": "../fixtures/v3/v3-forest-impute-scale.json"
     },
     {
+      "id": "tree-regressor",
+      "file": "../fixtures/v3/v3-tree-regressor.json"
+    },
+    {
+      "id": "forest-regressor",
+      "file": "../fixtures/v3/v3-forest-regressor.json"
+    },
+    {
       "id": "synthetic",
       "file": "bases/synthetic.json"
     }
@@ -289,6 +297,71 @@
       "id": "classes-duplicate-strings",
       "file": "mutations/classes-duplicate-strings.json",
       "expect_error_contains": "artifact: invalid binary dimensions"
+    },
+    {
+      "id": "tree-reg-node-unexpected-field",
+      "file": "mutations/tree-reg-node-unexpected-field.json",
+      "expect_error_contains": "artifact: unexpected field 'bogus' in tree node"
+    },
+    {
+      "id": "tree-reg-leaf-probabilities",
+      "file": "mutations/tree-reg-leaf-probabilities.json",
+      "expect_error_contains": "artifact: unexpected field 'probabilities' in tree node"
+    },
+    {
+      "id": "tree-reg-missing-nodes",
+      "file": "mutations/tree-reg-missing-nodes.json",
+      "expect_error_contains": "artifact: missing field 'nodes' in regression tree state"
+    },
+    {
+      "id": "tree-reg-kind-state-mismatch",
+      "file": "mutations/tree-reg-kind-state-mismatch.json",
+      "expect_error_contains": "artifact: estimator kind/state mismatch"
+    },
+    {
+      "id": "tree-reg-leaf-bad-sentinel",
+      "file": "mutations/tree-reg-leaf-bad-sentinel.json",
+      "expect_error_contains": "tree: malformed leaf"
+    },
+    {
+      "id": "tree-reg-split-out-of-range",
+      "file": "mutations/tree-reg-split-out-of-range.json",
+      "expect_error_contains": "tree: malformed split"
+    },
+    {
+      "id": "tree-reg-bad-child-edge",
+      "file": "mutations/tree-reg-bad-child-edge.json",
+      "expect_error_contains": "tree: invalid child edge"
+    },
+    {
+      "id": "forest-reg-tree-unexpected-field",
+      "file": "mutations/forest-reg-tree-unexpected-field.json",
+      "expect_error_contains": "artifact: unexpected field 'bogus' in forest tree"
+    },
+    {
+      "id": "forest-reg-tree-missing-nodes",
+      "file": "mutations/forest-reg-tree-missing-nodes.json",
+      "expect_error_contains": "artifact: missing field 'nodes' in forest tree"
+    },
+    {
+      "id": "forest-reg-node-probabilities",
+      "file": "mutations/forest-reg-node-probabilities.json",
+      "expect_error_contains": "artifact: unexpected field 'probabilities' in tree node"
+    },
+    {
+      "id": "forest-reg-missing-trees",
+      "file": "mutations/forest-reg-missing-trees.json",
+      "expect_error_contains": "artifact: missing field 'trees' in regression forest state"
+    },
+    {
+      "id": "forest-reg-tree-dim-mismatch",
+      "file": "mutations/forest-reg-tree-dim-mismatch.json",
+      "expect_error_contains": "forest: tree 0 dimensions differ from the forest"
+    },
+    {
+      "id": "forest-reg-kind-state-mismatch",
+      "file": "mutations/forest-reg-kind-state-mismatch.json",
+      "expect_error_contains": "artifact: estimator kind/state mismatch"
     }
   ]
 }

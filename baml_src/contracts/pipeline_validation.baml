@@ -31,6 +31,14 @@ function PipelineEstimatorError(e: PipelineEstimator, n: int) -> string {
     if (!(st is ForestState)) { return "artifact: estimator kind/state mismatch"; }
     return ForestStateError(ForestClassifierState { n_features: n, classes: st.classes, trees: st.trees });
   }
+  if (e.kind == "decision_tree_regressor") {
+    if (!(st is TreeRegressorWireState)) { return "artifact: estimator kind/state mismatch"; }
+    return TreeRegressorStateError(TreeRegressorState { n_features: n, nodes: st.nodes });
+  }
+  if (e.kind == "random_forest_regressor") {
+    if (!(st is ForestRegressorWireState)) { return "artifact: estimator kind/state mismatch"; }
+    return ForestRegressorStateError(ForestRegressorState { n_features: n, trees: st.trees });
+  }
   "artifact: unsupported estimator"
 }
 

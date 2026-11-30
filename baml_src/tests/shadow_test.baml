@@ -26,6 +26,45 @@ function EstimatorOf(kind: string) -> PipelineEstimator {
     if (kind == "logistic_multinomial") {
         return PipelineEstimator { kind: "logistic_multinomial", n_features_in: 1, state: LogisticState { weights: [[-2.0],[0.0],[2.0]], intercepts: [0.0,-2.0,0.0], classes: [0,1,2] } };
     }
+    if (kind == "decision_tree_regressor") {
+        return PipelineEstimator {
+            kind: "decision_tree_regressor",
+            n_features_in: 1,
+            state: TreeRegressorWireState {
+                nodes: [
+                    TreeRegressorNode { left: 1, right: 2, feature: 0, threshold: 0.0, value: 0.0 },
+                    TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 1.0 },
+                    TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 3.0 },
+                ],
+            },
+        };
+    }
+    if (kind == "random_forest_regressor") {
+        return PipelineEstimator {
+            kind: "random_forest_regressor",
+            n_features_in: 1,
+            state: ForestRegressorWireState {
+                trees: [
+                    TreeRegressorState {
+                        n_features: 1,
+                        nodes: [
+                            TreeRegressorNode { left: 1, right: 2, feature: 0, threshold: 0.0, value: 0.0 },
+                            TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 1.0 },
+                            TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 3.0 },
+                        ],
+                    },
+                    TreeRegressorState {
+                        n_features: 1,
+                        nodes: [
+                            TreeRegressorNode { left: 1, right: 2, feature: 0, threshold: 0.0, value: 0.0 },
+                            TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 2.0 },
+                            TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 4.0 },
+                        ],
+                    },
+                ],
+            },
+        };
+    }
     PipelineEstimator {
         kind: "decision_tree_classifier",
         n_features_in: 1,
@@ -70,6 +109,10 @@ function ChallengerFixture(kind: string) -> FittedPipelineArtifact {
         est.intercepts = [2.0];
     } else if (est is TreeState) {
         est.nodes[0].threshold = 1.0;
+    } else if (est is TreeRegressorWireState) {
+        est.nodes[0].threshold = 1.0;
+    } else if (est is ForestRegressorWireState) {
+        est.trees[0].nodes[2].value = 100.0;
     }
     a
 }
@@ -156,6 +199,8 @@ test "shadow_linear_binary_multinomial_and_tree_preserve_champion" {
         "logistic_binary",
         "logistic_multinomial",
         "decision_tree_classifier",
+        "decision_tree_regressor",
+        "random_forest_regressor",
     ];
     let healthy = `{"features":["x"],"rows":[[1],[1.5]]}`;
     let mixed = `{"features":["x"],"rows":[[null],[5],[1]]}`;
@@ -163,10 +208,10 @@ test "shadow_linear_binary_multinomial_and_tree_preserve_champion" {
     for (let kind in kinds) {
         let a = baml.json.stringify(ObservationFixture(kind));
         let b = baml.json.stringify(ChallengerFixture(kind));
-        let ops = if (kind == "linear") {
-            ["predict"]
-        } else {
+        let ops = if (IsClassifierKind(kind)) {
             ["predict", "predict-proba"]
+        } else {
+            ["predict"]
         };
         for (let op in ops) {
             let same = RunShadow(a, a, healthy, op, DefaultAdaptivePolicy());
@@ -190,7 +235,7 @@ test "shadow_linear_binary_multinomial_and_tree_preserve_champion" {
             assert.equal(diff.summary.triggers.missing_input, 1);
             assert.is_true(diff.summary.triggers.extreme_zscore >= 1);
             assert.is_true(diff.summary.triggers.score_delta >= 1);
-            if (kind != "linear") {
+            if (IsClassifierKind(kind)) {
                 assert.is_true(diff.summary.label_disagreements > 0)
             }
         }
@@ -242,6 +287,17 @@ test "shadow_strict_model_input_and_operation_compatibility" {
             _ => null,
         };
         assert.equal(output, null)
+    }
+    // Regression kinds are predict-only: predict-proba is rejected on them.
+    for (let reg_kind in ["decision_tree_regressor", "random_forest_regressor"]) {
+        let reg = baml.json.stringify(ObservationFixture(reg_kind));
+        let reg_input = `{"features":["x"],"rows":[[1]]}`;
+        for (let op in ["predict-proba", "fit"]) {
+            let output: ShadowOutput? = RunShadow(reg, reg, reg_input, op, p) catch_all (e) {
+                _ => null,
+            };
+            assert.equal(output, null)
+        }
     }
 }
 

@@ -221,9 +221,9 @@ assert a["estimator"]["kind"] == "random_forest_classifier"
 assert a["estimator"]["n_features_in"] == a["steps"][0]["n_features_out"] == 6
 multi = make_pipeline(SimpleImputer(), StandardScaler(),
                       RandomForestClassifier(n_estimators=2, random_state=42)).fit(x, np.column_stack([yc3, yc3]))
-regressor = make_pipeline(SimpleImputer(), StandardScaler(),
-                          RandomForestRegressor(n_estimators=2, random_state=42)).fit(x, y.astype(float))
-for model in (multi, regressor):
+# RandomForestRegressor is supported since #102 (regression forest kind);
+# only the multi-output classifier forest stays rejected here.
+for model in (multi,):
     try:
         export_artifact(model, ["a", "b"])
     except ValueError:
@@ -297,12 +297,40 @@ def _pred_labels(pipeline, x):
     return [int(v) for v in pred]
 
 
+def _eval_tree_reg_nodes(nodes, row):
+    i = 0
+    while nodes[i]["left"] != -1:
+        node = nodes[i]
+        i = node["left"] if row[node["feature"]] <= node["threshold"] else node["right"]
+    return nodes[i]["value"]
+
+
+def _eval_tree_reg_state(state, xt):
+    xt32 = xt.astype(np.float32)
+    return np.array([_eval_tree_reg_nodes(state["nodes"], xt32[r]) for r in range(len(xt32))])
+
+
+def _eval_forest_reg_state(state, xt):
+    xt32 = xt.astype(np.float32)
+    acc = np.zeros(len(xt32))
+    for tree in state["trees"]:
+        for r in range(len(xt32)):
+            acc[r] += _eval_tree_reg_nodes(tree["nodes"], xt32[r])
+    return acc / len(state["trees"])
+
+
 def assert_lot1_parity(pipeline, feats, x, kinds=None):
     a = export_artifact(pipeline, feats, kinds)
     est = a["estimator"]
     xt = np.asarray(_preprocessed(pipeline, x), dtype=np.float64)
     if est["kind"] == "linear":
         np.testing.assert_allclose(_eval_linear_state(est["state"], xt),
+                                   pipeline.predict(x), rtol=1e-5, atol=1e-7)
+    elif est["kind"] == "decision_tree_regressor":
+        np.testing.assert_allclose(_eval_tree_reg_state(est["state"], xt),
+                                   pipeline.predict(x), rtol=1e-5, atol=1e-7)
+    elif est["kind"] == "random_forest_regressor":
+        np.testing.assert_allclose(_eval_forest_reg_state(est["state"], xt),
                                    pipeline.predict(x), rtol=1e-5, atol=1e-7)
     elif est["kind"] in ("logistic_binary", "logistic_multinomial"):
         labels, probs = _eval_logistic_state(est["state"], xt, est["kind"])
@@ -442,9 +470,8 @@ except ValueError:
 else:
     raise AssertionError("sparse logistic weights exported")
 
-# ExtraTrees: regressor forests and multi-output forests are rejected.
-must_reject_lot1(make_pipeline(StandardScaler(), ExtraTreesRegressor(n_estimators=2, random_state=0)),
-                 feats3, xb, yb98)
+# ExtraTreesClassifier: multi-output forests are rejected.
+# (ExtraTreesRegressor is supported since #102 as random_forest_regressor.)
 must_reject_lot1(make_pipeline(StandardScaler(), ExtraTreesClassifier(n_estimators=2, random_state=0)),
                  feats3, xb, np.column_stack([yc3_98, yc3_98]))
 
@@ -871,6 +898,72 @@ for bad_classes in (np.array([True, False], dtype=bool),              # boolean
         raise AssertionError(f"bad classes exported: {bad_classes.tolist()}")
     except ValueError:
         pass
+
+# #102: regression trees and forests. DecisionTreeRegressor exports as
+# decision_tree_regressor (flat nodes with scalar leaf value), forests as
+# random_forest_regressor (ordered trees, arithmetic mean of leaf values in
+# estimator order). Parity against the sklearn 1.8.0 oracle, including
+# binary32 threshold boundaries and missing inputs via preprocessing.
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.ensemble import RandomForestRegressor, ExtraTreesRegressor
+rng102 = np.random.default_rng(3)
+xr = rng102.normal(size=(60, 4)) * np.array([1.0, 100.0, 0.01, 5.0]) + np.array([0.0, 50.0, 2.0, -3.0])
+yr = xr @ np.array([2.0, 0.05, -10.0, 1.0]) + 7.0 + rng102.normal(scale=0.1, size=60)
+xr_miss = xr[:8].copy()
+xr_miss[0, 0] = np.nan
+feats102 = ["f0", "f1", "f2", "f3"]
+for est in (DecisionTreeRegressor(max_depth=4, random_state=42),
+            RandomForestRegressor(n_estimators=8, max_depth=4, random_state=42),
+            ExtraTreesRegressor(n_estimators=6, max_depth=4, random_state=0)):
+    p = make_pipeline(SimpleImputer(), StandardScaler(), est).fit(xr, yr)
+    a = assert_lot1_parity(p, feats102, xr_miss)
+    assert a["estimator"]["kind"] in ("decision_tree_regressor", "random_forest_regressor")
+    if a["estimator"]["kind"] == "decision_tree_regressor":
+        assert list(a["estimator"]["state"].keys()) == ["nodes"]
+        for node in a["estimator"]["state"]["nodes"]:
+            assert (node["left"] == -1) == (node["feature"] == -2)
+    else:
+        assert list(a["estimator"]["state"].keys()) == ["trees"]
+        for tree in a["estimator"]["state"]["trees"]:
+            assert list(tree.keys()) == ["n_features", "nodes"] and tree["n_features"] == 4
+            for node in tree["nodes"]:
+                assert (node["left"] == -1) == (node["feature"] == -2)
+    # 0-step pipeline (bare estimator) parity too.
+    params = {k: v for k, v in est.get_params().items() if k in ("max_depth", "random_state", "n_estimators")}
+    bare = Pipeline([("est", est.__class__(**params))]).fit(xr, yr)
+    a = assert_lot1_parity(bare, feats102, xr[:5])
+    assert len(a["steps"]) == 0
+
+# Multi-output regression trees/forests are rejected.
+for est in (DecisionTreeRegressor(), RandomForestRegressor(n_estimators=2, random_state=0),
+            ExtraTreesRegressor(n_estimators=2, random_state=0)):
+    try:
+        export_artifact(Pipeline([("est", est)]).fit(xr, np.column_stack([yr, yr])), feats102)
+        raise AssertionError("multi-output regression exported")
+    except ValueError:
+        pass
+
+# Single-node tree (constant target, no split), unconstrained deep tree, and
+# binary32 boundary rows: exact threshold goes left (<=), float32-adjacent
+# values follow the rounded comparison.
+stump = Pipeline([("est", DecisionTreeRegressor(random_state=0))]).fit(xr, np.full(len(xr), 3.5))
+a = assert_lot1_parity(stump, feats102, xr[:5])
+assert len(a["estimator"]["state"]["nodes"]) == 1
+deep = make_pipeline(SimpleImputer(), StandardScaler(), DecisionTreeRegressor(random_state=0)).fit(xr, yr)
+assert_lot1_parity(deep, feats102, xr_miss)
+bare_tree = Pipeline([("est", DecisionTreeRegressor(max_depth=3, random_state=0))]).fit(xr, yr)
+a = assert_lot1_parity(bare_tree, feats102, xr[:5])
+t32 = np.float32(a["estimator"]["state"]["nodes"][0]["threshold"])
+boundary = np.array([
+    [float(t32), 0.0, 0.0, 0.0],
+    [float(np.nextafter(t32, np.float32(np.inf))), 0.0, 0.0, 0.0],
+    [float(np.nextafter(t32, np.float32(-np.inf))), 0.0, 0.0, 0.0],
+], dtype=np.float64)
+assert_lot1_parity(bare_tree, feats102, boundary)
+# float32 overflow on huge inputs is rejected at inference, not exported.
+huge = Pipeline([("est", DecisionTreeRegressor(random_state=0))]).fit(xr, yr)
+a = export_artifact(huge, feats102)
+assert a["estimator"]["kind"] == "decision_tree_regressor"
 
 # Review regressions: output-name propagation across chained ColumnTransformers,
 # explicit passthrough branches, remainder complement and zero-width one-hot blocks.

@@ -168,6 +168,14 @@ function InitialPipelineBatch(cells: Cell[][], kinds: ColumnKind[]) -> TabularBa
 }
 
 
+// Regressor kinds produce float values, not class labels; predict-proba is
+// rejected for them.
+
+function IsClassifierKind(kind: string) -> bool {
+  kind != "linear" && kind != "decision_tree_regressor" && kind != "random_forest_regressor"
+}
+
+
 function EstimatorClasses(e: PipelineEstimator) -> ClassList {
   let st = e.state;
   if (st is LogisticState) { return st.classes; }

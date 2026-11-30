@@ -69,3 +69,56 @@ test "v3_forest_adaptive_and_shadow_signals" {
   assert.equal(ct_shadow.summary.triggered_rows, 2)
 }
 
+
+// #102: regression forest kernel — sequential mean in estimator order with
+// per-tree leaf capture.
+function TinyForestRegressor() -> ForestRegressorState {
+  ForestRegressorState { n_features: 1, trees: [
+    TreeRegressorState { n_features: 1, nodes: [
+      TreeRegressorNode { left: 1, right: 2, feature: 0, threshold: 1.0, value: 0.0 },
+      TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 10.0 },
+      TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 20.0 }
+    ] },
+    TreeRegressorState { n_features: 1, nodes: [
+      TreeRegressorNode { left: 1, right: 2, feature: 0, threshold: 1.0, value: 0.0 },
+      TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 30.0 },
+      TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 40.0 }
+    ] }
+  ] }
+}
+
+test "forest_regressor_mean_in_estimator_order_and_capture" {
+  let r = ForestRegressorPredictCore([[0.0],[2.0],[1.0000000596046448]], TinyForestRegressor(), true);
+  assert.equal(r.values, [20.0, 30.0, 20.0])
+  assert.equal(r.leaves, [[1,1],[2,2],[1,1]])
+  assert.equal(r.leaf_values, [[10.0,30.0],[20.0,40.0],[10.0,30.0]])
+  let nocap = ForestRegressorPredictCore([[0.0]], TinyForestRegressor(), false);
+  assert.equal(nocap.values, [20.0])
+  assert.equal(nocap.leaves, [])
+  assert.equal(nocap.leaf_values, [])
+  let overflow: ForestRegressorBatchResult? = ForestRegressorPredictCore([[1e40]], TinyForestRegressor(), false) catch_all (e) { _ => null };
+  assert.equal(overflow, null)
+  // Finite leaves can still overflow the sequential sum: the prediction must
+  // be checked for finiteness like in the linear core.
+  let huge = ForestRegressorState { n_features: 1, trees: [
+    TreeRegressorState { n_features: 1, nodes: [
+      TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 1e308 }
+    ] },
+    TreeRegressorState { n_features: 1, nodes: [
+      TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 1e308 }
+    ] }
+  ] };
+  assert.equal(TreeRegressorStateError(huge.trees[0]), "")
+  let sum_overflow: ForestRegressorBatchResult? = ForestRegressorPredictCore([[0.0]], huge, false) catch_all (e) { _ => null };
+  assert.equal(sum_overflow, null)
+  let msg = ForestRegressorPredictCore([[0.0]], huge, false) catch (e) {
+    let f: InferenceFailure => f.message,
+  };
+  assert.equal(msg, "forest: prediction is not finite")
+  let bad = TinyForestRegressor();
+  bad.trees[1].n_features = 2;
+  assert.equal(ForestRegressorStateError(bad), "forest: tree 1 dimensions differ from the forest")
+  let empty = TinyForestRegressor();
+  empty.trees = [];
+  assert.equal(ForestRegressorStateError(empty), "forest: invalid dimensions")
+}
