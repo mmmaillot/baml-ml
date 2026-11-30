@@ -111,7 +111,7 @@ class ForestRegressorState {
 class ForestRegressorBatchResult {
   values float[]
   leaves int[][] // per-row per-tree leaf IDs (Full capture)
-  leaf_values float[][] // per-row per-tree leaf values (internal, for Lot 3 triggers)
+  leaf_values float[][] // per-row per-tree leaf values (Full capture only, internal for Lot 3 triggers)
 }
 
 
@@ -160,12 +160,14 @@ function ForestRegressorPredictCore(x: float[][], f: ForestRegressorState, captu
       let id = TreeRegressorTraverse(row, tree.nodes, false).leaf;
       let v = tree.nodes[id].value;
       acc = acc + v;
-      row_values.push(v);
-      if (capture_leaves) { row_leaves.push(id); }
+      if (capture_leaves) { row_leaves.push(id); row_values.push(v); }
     }
-    values.push(acc / n_trees);
-    leaf_values.push(row_values);
-    if (capture_leaves) { leaves.push(row_leaves); }
+    let mean = acc / n_trees;
+    if (!IsFinite(mean)) {
+      throw InferenceFailure { stage: "forest_traversal", message: "forest: prediction is not finite" };
+    }
+    values.push(mean);
+    if (capture_leaves) { leaves.push(row_leaves); leaf_values.push(row_values); }
   }
   ForestRegressorBatchResult { values: values, leaves: leaves, leaf_values: leaf_values }
 }

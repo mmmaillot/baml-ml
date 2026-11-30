@@ -95,8 +95,26 @@ test "forest_regressor_mean_in_estimator_order_and_capture" {
   let nocap = ForestRegressorPredictCore([[0.0]], TinyForestRegressor(), false);
   assert.equal(nocap.values, [20.0])
   assert.equal(nocap.leaves, [])
+  assert.equal(nocap.leaf_values, [])
   let overflow: ForestRegressorBatchResult? = ForestRegressorPredictCore([[1e40]], TinyForestRegressor(), false) catch_all (e) { _ => null };
   assert.equal(overflow, null)
+  // Finite leaves can still overflow the sequential sum: the prediction must
+  // be checked for finiteness like in the linear core.
+  let huge = ForestRegressorState { n_features: 1, trees: [
+    TreeRegressorState { n_features: 1, nodes: [
+      TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 1e308 }
+    ] },
+    TreeRegressorState { n_features: 1, nodes: [
+      TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 1e308 }
+    ] }
+  ] };
+  assert.equal(TreeRegressorStateError(huge.trees[0]), "")
+  let sum_overflow: ForestRegressorBatchResult? = ForestRegressorPredictCore([[0.0]], huge, false) catch_all (e) { _ => null };
+  assert.equal(sum_overflow, null)
+  let msg = ForestRegressorPredictCore([[0.0]], huge, false) catch (e) {
+    let f: InferenceFailure => f.message,
+  };
+  assert.equal(msg, "forest: prediction is not finite")
   let bad = TinyForestRegressor();
   bad.trees[1].n_features = 2;
   assert.equal(ForestRegressorStateError(bad), "forest: tree 1 dimensions differ from the forest")
