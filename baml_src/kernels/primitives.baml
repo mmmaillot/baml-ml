@@ -30,6 +30,19 @@ class IntArrayResult {
   error string
 }
 
+// Class labels are either a sorted unique int[] or a sorted unique string[]
+// (lexicographic); homogeneous arrays only — mixed arrays are rejected at the
+// wire check and at load. Unions need explicit narrowing before indexing or
+// length access.
+
+type ClassList = int[] | string[]
+
+class ClassArrayResult {
+  ok bool
+  value ClassList
+  error string
+}
+
 class InferenceFailure {
   stage string
   message string
@@ -53,6 +66,48 @@ function SortedUniqueClasses(classes: int[]) -> bool {
 function SortedUniqueClassesMin(classes: int[], min_count: int) -> bool {
   if (classes.length() < min_count) { return false; }
   SortedUniqueClasses(classes)
+}
+
+// Sorted unique string classes: strictly ascending lexicographic order.
+
+function SortedUniqueStringClasses(classes: string[]) -> bool {
+  for (let k = 1; k < classes.length(); k += 1) {
+    if (classes[k] <= classes[k - 1]) { return false; }
+  }
+  true
+}
+
+function ClassListLength(classes: ClassList) -> int {
+  if (classes is int[]) { return classes.length(); }
+  classes.length()
+}
+
+function SortedUniqueClassList(classes: ClassList) -> bool {
+  if (classes is int[]) { return SortedUniqueClasses(classes); }
+  SortedUniqueStringClasses(classes)
+}
+
+function SortedUniqueClassListMin(classes: ClassList, min_count: int) -> bool {
+  if (ClassListLength(classes) < min_count) { return false; }
+  SortedUniqueClassList(classes)
+}
+
+function EmptyClassList() -> ClassList {
+  let empty: int[] = [];
+  empty
+}
+
+// Map per-row argmax indices to labels, preserving the classes array kind.
+
+function BestLabels(classes: ClassList, best: int[]) -> ClassList {
+  if (classes is int[]) {
+    let out: int[] = [];
+    for (let i = 0; i < best.length(); i += 1) { out.push(classes[best[i]]); }
+    return out;
+  }
+  let out: string[] = [];
+  for (let i = 0; i < best.length(); i += 1) { out.push(classes[best[i]]); }
+  out
 }
 
 

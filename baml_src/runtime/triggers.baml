@@ -15,7 +15,7 @@ class AdaptiveRowSignals {
     has_nan: bool,
     max_abs_z: float,
     probabilities: float[],
-    label: int?,
+    label: (int | string)?,
     prediction: float,
 }
 

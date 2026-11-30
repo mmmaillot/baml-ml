@@ -13,13 +13,13 @@ class TreeNode {
 
 class TreeClassifierState {
   n_features int
-  classes int[]
+  classes ClassList
   nodes TreeNode[]
 }
 
 
 class TreeBatchResult {
-  labels int[]
+  labels ClassList
   probs float[][]
   leaves int[]
   paths int[][]
@@ -82,14 +82,14 @@ function TreeRoundFloat32(x: float) -> float {
 
 function TreeStateError(t: TreeClassifierState) -> string {
   let n = t.nodes.length();
-  if (t.n_features <= 0 || n == 0 || t.classes.length() == 0) { return "tree: invalid dimensions"; }
-  if (!SortedUniqueClasses(t.classes)) { return "tree: invalid class order"; }
+  if (t.n_features <= 0 || n == 0 || ClassListLength(t.classes) == 0) { return "tree: invalid dimensions"; }
+  if (!SortedUniqueClassList(t.classes)) { return "tree: invalid class order"; }
   let parents: int[] = [];
   for (let i = 0; i < n; i += 1) { parents.push(0); }
   for (let i = 0; i < n; i += 1) {
     let node = t.nodes[i];
     if (node.left == -1 && node.right == -1) {
-      if (node.feature != -2 || node.threshold != -2.0 || node.probabilities.length() != t.classes.length()) { return "tree: malformed leaf"; }
+      if (node.feature != -2 || node.threshold != -2.0 || node.probabilities.length() != ClassListLength(t.classes)) { return "tree: malformed leaf"; }
       let total = 0.0;
       for (let k = 0; k < node.probabilities.length(); k += 1) {
         let p = node.probabilities[k];
@@ -126,7 +126,7 @@ function TreePredictBatch(x: float[][], t: TreeClassifierState) -> TreeBatchResu
 function TreePredictCore(x: float[][], t: TreeClassifierState, capture_path: bool) -> TreeBatchResult throws InferenceFailure {
   let d = CheckFiniteMatrix(x);
   if (!d.ok || d.cols != t.n_features) { throw InferenceFailure { stage: "tree_traversal", message: "tree: invalid finite input matrix" }; }
-  let labels: int[] = [];
+  let best: int[] = [];
   let probs: float[][] = [];
   let leaves: int[] = [];
   let paths: int[][] = [];
@@ -142,16 +142,16 @@ function TreePredictCore(x: float[][], t: TreeClassifierState, capture_path: boo
     let path: int[] = [];
     if (capture_path) { path = trace.path; }
     let p: float[] = [];
-    let best = 0;
-    for (let k = 0; k < t.classes.length(); k += 1) {
+    let b = 0;
+    for (let k = 0; k < ClassListLength(t.classes); k += 1) {
       p.push(t.nodes[id].probabilities[k]);
-      if (p[k] > p[best]) { best = k; }
+      if (p[k] > p[b]) { b = k; }
     }
-    labels.push(t.classes[best]);
+    best.push(b);
     probs.push(p);
     leaves.push(id);
     if (capture_path) { paths.push(path); }
   }
-  TreeBatchResult { labels: labels, probs: probs, leaves: leaves, paths: paths }
+  TreeBatchResult { labels: BestLabels(t.classes, best), probs: probs, leaves: leaves, paths: paths }
 }
 

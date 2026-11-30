@@ -70,7 +70,7 @@ other than `null`/`first`/`if_binary`, ordinal `handle_unknown` other than
 non-finite ordinal `encoded_missing_value`, empty/duplicate/non-integral ordinal
 categories, `transformer_weights`, nested column
 transformers, callable/regex column selectors, arbitrary
-`FunctionTransformer` branches, multi-output forests, non-integer classes,
+`FunctionTransformer` branches, multi-output forests, mixed-type/boolean/float/unsorted/duplicate/empty class arrays (classifier `classes` are a homogeneous sorted-unique `int[]` or `string[]`),
 OvR/liblinear logistic, scalers on categorical input, nonpositive/non-finite
 affine scales, invalid `feature_range`/clip bounds, selector indices that are
 empty/unsorted/out-of-bounds, and any dimension-chain mismatch. `StandardScaler`

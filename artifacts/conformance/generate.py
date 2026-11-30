@@ -386,6 +386,24 @@ def mutations():
 
     mut("forest-tree-unexpected-field", "forest", forest_tree_bogus, "artifact: unexpected field 'bogus' in forest tree")
 
+    # #101: class label arrays are homogeneous (all int or all string),
+    # non-empty, sorted and unique; mixed/float arrays fail at the wire check,
+    # unsorted/duplicate ones at semantic validation.
+    def set_classes(d, classes):
+        d["estimator"]["state"]["classes"] = classes
+
+    mut("classes-empty", "hetero-logreg", lambda d: set_classes(d, []), "artifact: empty classes")
+    mut("classes-mixed-type", "hetero-logreg", lambda d: set_classes(d, [0, "one"]),
+        "artifact: mixed-type class labels")
+    mut("classes-non-integer", "hetero-logreg", lambda d: set_classes(d, [1.5, 2.0]),
+        "artifact: non-integer class labels")
+    mut("classes-unsorted-int", "hetero-logreg", lambda d: set_classes(d, [1, 0]),
+        "artifact: invalid binary dimensions")
+    mut("classes-unsorted-strings", "hetero-logreg", lambda d: set_classes(d, ["b", "a"]),
+        "artifact: invalid binary dimensions")
+    mut("classes-duplicate-strings", "hetero-logreg", lambda d: set_classes(d, ["a", "a"]),
+        "artifact: invalid binary dimensions")
+
 
 def main():
     mutations()

@@ -7,13 +7,13 @@
 
 class ForestClassifierState {
   n_features int
-  classes int[]
+  classes ClassList
   trees TreeClassifierState[]
 }
 
 
 class ForestBatchResult {
-  labels int[]
+  labels ClassList
   probs float[][]
   leaves int[][]
 }
@@ -21,11 +21,11 @@ class ForestBatchResult {
 
 function ForestStateError(f: ForestClassifierState) -> string {
   let n = f.n_features;
-  let n_classes = f.classes.length();
+  let n_classes = ClassListLength(f.classes);
   if (n <= 0 || n_classes == 0 || f.trees.length() == 0) {
     return "forest: invalid dimensions";
   }
-  if (!SortedUniqueClasses(f.classes)) { return "forest: invalid class order"; }
+  if (!SortedUniqueClassList(f.classes)) { return "forest: invalid class order"; }
   for (let t = 0; t < f.trees.length(); t += 1) {
     let tree = f.trees[t];
     if (tree.n_features != n || tree.classes != f.classes) {
@@ -56,7 +56,7 @@ function ForestPredictCore(x: float[][], f: ForestClassifierState, capture_leave
     throw InferenceFailure { stage: "forest_traversal", message: "forest: invalid finite input matrix" };
   }
   let n_trees = f.trees.length();
-  let labels: int[] = [];
+  let best: int[] = [];
   let probs: float[][] = [];
   let leaves: int[][] = [];
   for (let i = 0; i < x.length(); i += 1) {
@@ -69,28 +69,28 @@ function ForestPredictCore(x: float[][], f: ForestClassifierState, capture_leave
       row.push(v);
     }
     let acc: float[] = [];
-    for (let k = 0; k < f.classes.length(); k += 1) { acc.push(0.0); }
+    for (let k = 0; k < ClassListLength(f.classes); k += 1) { acc.push(0.0); }
     let row_leaves: int[] = [];
     for (let t = 0; t < n_trees; t += 1) {
       let tree = f.trees[t];
       let id = TreeTraverse(row, tree, false).leaf;
       let node = tree.nodes[id];
-      for (let k = 0; k < f.classes.length(); k += 1) {
+      for (let k = 0; k < ClassListLength(f.classes); k += 1) {
         acc[k] = acc[k] + node.probabilities[k];
       }
       if (capture_leaves) { row_leaves.push(id); }
     }
     let p: float[] = [];
-    let best = 0;
-    for (let k = 0; k < f.classes.length(); k += 1) {
+    let b = 0;
+    for (let k = 0; k < ClassListLength(f.classes); k += 1) {
       p.push(acc[k] / n_trees);
-      if (p[k] > p[best]) { best = k; }
+      if (p[k] > p[b]) { b = k; }
     }
-    labels.push(f.classes[best]);
+    best.push(b);
     probs.push(p);
     if (capture_leaves) { leaves.push(row_leaves); }
   }
-  ForestBatchResult { labels: labels, probs: probs, leaves: leaves }
+  ForestBatchResult { labels: BestLabels(f.classes, best), probs: probs, leaves: leaves }
 }
 
 // A single semantic batch span, not one full span per tree or per node.

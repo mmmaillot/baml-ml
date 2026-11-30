@@ -71,6 +71,27 @@ function EstimatorStateKeys(kind: string) -> string[] {
   ["classes", "trees"]
 }
 
+// Class label arrays are homogeneous and non-empty: all int or all string.
+// Mixed or non-integer numeric arrays get an explicit message before the
+// typed decode rejects them.
+
+function JsonClassesWireError(v: json?) -> string {
+  let arr = JsonArr(v);
+  if (arr == null) { return "artifact: classes must be an array"; }
+  if (arr.length() == 0) { return "artifact: empty classes"; }
+  let all_int = true;
+  let all_str = true;
+  let all_num = true;
+  for (let i = 0; i < arr.length(); i += 1) {
+    if (!(arr[i] is int)) { all_int = false; }
+    if (!(arr[i] is string)) { all_str = false; }
+    if (!(arr[i] is int) && !(arr[i] is float)) { all_num = false; }
+  }
+  if (all_int || all_str) { return ""; }
+  if (all_num) { return "artifact: non-integer class labels"; }
+  "artifact: mixed-type class labels"
+}
+
 function AnyOtherEstimatorState(m: map<string, json>, kind: string) -> bool {
   for (let other in ["linear", "logistic_binary", "logistic_multinomial", "decision_tree_classifier", "random_forest_classifier"]) {
     if (other != kind && KeysEqual(m, EstimatorStateKeys(other))) { return true; }
@@ -187,6 +208,10 @@ function EstimatorWireError(m: map<string, json>?) -> string {
       else { "forest state" };
     return ObjectFieldsError(st, EstimatorStateKeys(kind), what);
   }
+  if (kind == "logistic_binary" || kind == "logistic_multinomial" || kind == "decision_tree_classifier" || kind == "random_forest_classifier") {
+    let err = JsonClassesWireError(st["classes"]);
+    if (err != "") { return err; }
+  }
   if (kind == "decision_tree_classifier") {
     return TreeNodesWireError(JsonArr(st["nodes"]));
   }
@@ -198,6 +223,8 @@ function EstimatorWireError(m: map<string, json>?) -> string {
       if (tm == null) { return "artifact: forest tree must be an object"; }
       let err = ObjectFieldsError(tm, ["n_features", "classes", "nodes"], "forest tree");
       if (err != "") { return err; }
+      let errc = JsonClassesWireError(tm["classes"]);
+      if (errc != "") { return errc; }
       let err2 = TreeNodesWireError(JsonArr(tm["nodes"]));
       if (err2 != "") { return err2; }
     }

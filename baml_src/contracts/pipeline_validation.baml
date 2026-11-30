@@ -15,12 +15,12 @@ function PipelineEstimatorError(e: PipelineEstimator, n: int) -> string {
   }
   if (e.kind == "logistic_binary") {
     if (!(st is LogisticState)) { return "artifact: estimator kind/state mismatch"; }
-    if (st.classes.length() != 2 || !SortedUniqueClasses(st.classes) || st.weights.length() != 1 || st.intercepts.length() != 1) { return "artifact: invalid binary dimensions"; }
+    if (ClassListLength(st.classes) != 2 || !SortedUniqueClassList(st.classes) || st.weights.length() != 1 || st.intercepts.length() != 1) { return "artifact: invalid binary dimensions"; }
     return FiniteMatrixParams(st.weights, st.intercepts, n);
   }
   if (e.kind == "logistic_multinomial") {
     if (!(st is LogisticState)) { return "artifact: estimator kind/state mismatch"; }
-    if (!SortedUniqueClassesMin(st.classes, 3) || st.weights.length() != st.classes.length() || st.intercepts.length() != st.classes.length()) { return "artifact: invalid multinomial dimensions"; }
+    if (!SortedUniqueClassListMin(st.classes, 3) || st.weights.length() != ClassListLength(st.classes) || st.intercepts.length() != ClassListLength(st.classes)) { return "artifact: invalid multinomial dimensions"; }
     return FiniteMatrixParams(st.weights, st.intercepts, n);
   }
   if (e.kind == "decision_tree_classifier") {

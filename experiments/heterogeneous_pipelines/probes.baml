@@ -2,7 +2,7 @@
 // copied into a fresh probe project by run.sh alongside the runtime sources.
 class HeteroProbeEntry {
   input TabularBatchInput
-  predict_labels int[]?
+  predict_labels ClassList?
   predict_proba float[][]?
 }
 

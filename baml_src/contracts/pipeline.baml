@@ -168,19 +168,20 @@ function InitialPipelineBatch(cells: Cell[][], kinds: ColumnKind[]) -> TabularBa
 }
 
 
-function EstimatorClasses(e: PipelineEstimator) -> int[] {
+function EstimatorClasses(e: PipelineEstimator) -> ClassList {
   let st = e.state;
   if (st is LogisticState) { return st.classes; }
   if (st is TreeState) { return st.classes; }
   if (st is ForestState) { return st.classes; }
-  []
+  let empty: int[] = [];
+  empty
 }
 
 
 function PipelineLogisticModel(e: PipelineEstimator) -> LogisticRegressionModel {
   let st = e.state;
   if (!(st is LogisticState)) {
-    return LogisticRegressionModel { classes: [], weights: [], intercepts: [], n_features: e.n_features_in };
+    return LogisticRegressionModel { classes: EmptyClassList(), weights: [], intercepts: [], n_features: e.n_features_in };
   }
   let weights = st.weights;
   let intercepts = st.intercepts;

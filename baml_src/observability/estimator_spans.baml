@@ -37,8 +37,8 @@ function ObservedSoftmax(scores: float[][]) -> ProbaResult throws InferenceFailu
 
 
 // @contract(btel-v1)
-function ObservedLabels(scores: float[][], classes: int[]) -> IntArrayResult {
-  IntArrayResult { ok: true, value: ClassLabels(scores, classes), error: "" }
+function ObservedLabels(scores: float[][], classes: ClassList) -> ClassArrayResult {
+  ClassArrayResult { ok: true, value: ClassLabels(scores, classes), error: "" }
 }
 
 // A single semantic batch span, not one full span for every visited node.
@@ -51,14 +51,14 @@ function ObservedTreeTraversal(x: float[][], state: TracePrivate<TreeClassifierS
 }
 
 
-function ClassLabels(scores: float[][], classes: int[]) -> int[] {
-  let labels: int[] = [];
+function ClassLabels(scores: float[][], classes: ClassList) -> ClassList {
+  let best: int[] = [];
   for (let i = 0; i < scores.length(); i += 1) {
-    let best = 0;
+    let b = 0;
     for (let k = 1; k < scores[i].length(); k += 1) {
-      if (scores[i][k] > scores[i][best]) { best = k; }
+      if (scores[i][k] > scores[i][b]) { b = k; }
     }
-    labels.push(classes[best]);
+    best.push(b);
   }
-  labels
+  BestLabels(classes, best)
 }

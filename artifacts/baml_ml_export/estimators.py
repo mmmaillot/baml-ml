@@ -28,6 +28,30 @@ def _integer_classes(model, min_count=1):
     return classes
 
 
+def _classes(model, min_count=1):
+    """Sorted unique integer or UTF-8 string class labels.
+
+    Mixed-type, boolean/float, empty, duplicate or unsorted class arrays are
+    rejected; string classes must be strictly ascending lexicographically.
+    """
+    labels = np.asarray(model.classes_)
+    if labels.ndim != 1 or len(labels) < min_count:
+        raise ValueError("invalid classes")
+    if labels.dtype.kind in "iu":
+        classes = [int(x) for x in labels]
+        if any(x < -(2**63) or x >= 2**63 for x in classes) or classes != sorted(set(classes)):
+            raise ValueError("invalid class order/range")
+        return classes
+    if labels.dtype.kind in "OUS":
+        classes = labels.tolist()
+        if any(not isinstance(v, str) for v in classes):
+            raise ValueError("mixed-type class labels")
+        if classes != sorted(set(classes)):
+            raise ValueError("invalid string class order")
+        return classes
+    raise ValueError("only integer or string classes supported")
+
+
 def _tree_nodes(tree, n_classes):
     nodes = []
     for i in range(tree.node_count):
@@ -61,7 +85,7 @@ def _export_linear(model, n):
 def _export_logistic(model, n):
     if model.solver == "liblinear" or getattr(model, "multi_class", None) == "ovr":
         raise ValueError("unsupported OvR/logistic solver")
-    classes = _integer_classes(model, min_count=2)
+    classes = _classes(model, min_count=2)
     if np.any(np.asarray(model.n_iter_) >= model.max_iter):
         raise ValueError("fit may not have converged")
     kind = "logistic_binary" if len(classes) == 2 else "logistic_multinomial"
@@ -80,7 +104,7 @@ def _export_logistic(model, n):
 def _export_decision_tree(model, n):
     if model.n_outputs_ != 1:
         raise ValueError("only single-output classification trees supported")
-    classes = _integer_classes(model)
+    classes = _classes(model)
     return dict(
         kind="decision_tree_classifier",
         n_features_in=n,
@@ -110,7 +134,7 @@ def _export_sgd_classifier(model, n):
 def _export_forest(model, n, base_type):
     if model.n_outputs_ != 1:
         raise ValueError("only single-output forests supported")
-    classes = _integer_classes(model)
+    classes = _classes(model)
     if len(model.estimators_) < 1:
         raise ValueError("fitted forest has no estimators")
     trees = []
