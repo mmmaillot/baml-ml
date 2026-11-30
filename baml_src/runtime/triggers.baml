@@ -17,6 +17,8 @@ class AdaptiveRowSignals {
     probabilities: float[],
     label: (int | string)?,
     prediction: float,
+    tree_votes: int[], // forest classifier: per-tree argmax class index (empty for non-forest)
+    tree_values: float[], // forest regressor: per-tree leaf value (empty for non-forest)
 }
 
 
@@ -26,6 +28,7 @@ class TriggerCounts {
     low_margin: int,
     label_disagreement: int,
     score_delta: int,
+    tree_disagreement: int,
 }
 
 
@@ -36,6 +39,7 @@ function EmptyTriggerCounts() -> TriggerCounts {
         low_margin: 0,
         label_disagreement: 0,
         score_delta: 0,
+        tree_disagreement: 0,
     }
 }
 
@@ -107,6 +111,48 @@ function AddTriggerReason(reasons: string, reason: string) -> string {
     reasons + "," + reason
 }
 
+// Forest classifier: fraction of base trees whose argmax class differs from
+// the ensemble argmax (first-tie, same as prediction).
+
+function TreeDisagreementRate(votes: int[], probs: float[]) -> float {
+    if (votes.length() == 0 || probs.length() == 0) { return 0.0; }
+    let b = 0;
+    for (let k = 1; k < probs.length(); k += 1) {
+        if (probs[k] > probs[b]) { b = k; }
+    }
+    let diff = 0;
+    for (let v in votes) {
+        if (v != b) { diff += 1; }
+    }
+    diff * 1.0 / votes.length()
+}
+
+// Forest regressor: population standard deviation across per-tree leaf values.
+
+function TreeValueStd(values: float[]) -> float {
+    if (values.length() == 0) { return 0.0; }
+    let mean = 0.0;
+    for (let v in values) { mean = mean + v; }
+    mean = mean / values.length();
+    let acc = 0.0;
+    for (let v in values) {
+        let d = v - mean;
+        acc = acc + d * d;
+    }
+    let variance = acc / values.length();
+    if (!IsFinite(variance)) { return float.inf(); }
+    Sqrt(variance)
+}
+
+
+function RowTreeDisagreement(row: AdaptiveRowSignals, policy: AdaptivePolicy) -> bool {
+    if (row.label == null) {
+        return row.tree_values.length() > 1 && TreeValueStd(row.tree_values) >= policy.max_tree_std;
+    }
+    return row.tree_votes.length() > 1
+        && TreeDisagreementRate(row.tree_votes, row.probabilities) >= policy.max_tree_disagreement;
+}
+
 // Challenger signals, when present, have the same length and class order as
 // the champion. Count each reason at most once per row, even if both fire.
 
@@ -127,6 +173,7 @@ function EvaluateTriggers(
         let low = policy.enable_low_margin && HasLowMargin(a, policy.min_proba_margin);
         let disagreement = false;
         let score_delta = false;
+        let tree_dis = policy.enable_tree_disagreement && RowTreeDisagreement(a, policy);
         if (challenger != null) {
             let b = challenger[i];
             missing = missing || b.has_nan;
@@ -145,6 +192,7 @@ function EvaluateTriggers(
             } else {
                 delta >= policy.max_proba_delta
             };
+            tree_dis = tree_dis || (policy.enable_tree_disagreement && RowTreeDisagreement(b, policy));
         }
 
         let reasons = "";
@@ -167,6 +215,10 @@ function EvaluateTriggers(
         if (policy.enable_score_delta && score_delta) {
             counts.score_delta += 1;
             reasons = AddTriggerReason(reasons, "score_delta");
+        }
+        if (tree_dis) {
+            counts.tree_disagreement += 1;
+            reasons = AddTriggerReason(reasons, "tree_disagreement");
         }
         if (reasons != "") {
             triggered += 1;

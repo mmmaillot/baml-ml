@@ -102,6 +102,8 @@ function Signal(
         probabilities: probs,
         label: label,
         prediction: prediction,
+        tree_votes: [],
+        tree_values: [],
     }
 }
 
@@ -267,4 +269,124 @@ test "zscore_signal_scoped_to_centered_scaled_standard_scaler" {
     let s3: AdaptiveRowSignals[] = [];
     mk(false, true).run(NumericExecutionInput { rows: [[1e6]] }, Operation.Predict, ObservationMode.Timing, signals = s3);
     assert.equal(s3[0].max_abs_z, 0.0);
+}
+
+function ForestSignal(probs: float[], label: int, votes: int[]) -> AdaptiveRowSignals {
+    AdaptiveRowSignals {
+        has_nan: false,
+        max_abs_z: 0.0,
+        probabilities: probs,
+        label: label,
+        prediction: 0.0,
+        tree_votes: votes,
+        tree_values: [],
+    }
+}
+
+function ForestRegSignal(prediction: float, values: float[]) -> AdaptiveRowSignals {
+    AdaptiveRowSignals {
+        has_nan: false,
+        max_abs_z: 0.0,
+        probabilities: [],
+        label: null,
+        prediction: prediction,
+        tree_votes: [],
+        tree_values: values,
+    }
+}
+
+test "tree_disagreement_trigger_policy_defaults_validation_and_overrides" {
+    // Off by default: existing policies and healthy batches are unchanged.
+    let d = DefaultAdaptivePolicy();
+    assert.is_true(!d.enable_tree_disagreement);
+    assert.equal(d.max_tree_disagreement, 0.3);
+    assert.equal(d.max_tree_std, 1.0);
+    let decoded = DecodeAdaptivePolicy(`{"enable_tree_disagreement":true,"max_tree_disagreement":0.5,"max_tree_std":2.5,"max_escalated_rows":3}`);
+    assert.is_true(decoded.enable_tree_disagreement);
+    assert.equal(decoded.max_tree_disagreement, 0.5);
+    assert.equal(decoded.max_tree_std, 2.5);
+    assert.equal(decoded.max_escalated_rows, 3);
+    // Defaults preserved for omitted keys.
+    let partial = DecodeAdaptivePolicy(`{"enable_tree_disagreement":true}`);
+    assert.equal(partial.max_tree_disagreement, 0.3);
+    assert.equal(partial.max_tree_std, 1.0);
+    // Validation rejects out-of-range / non-finite thresholds.
+    for (let bad in [`{"max_tree_disagreement":1.5}`, `{"max_tree_disagreement":-0.1}`,
+                     `{"max_tree_std":-1.0}`, `{"enable_tree_disagreement":"yes"}`,
+                     `{"unknown_trigger":true}`]) {
+        let failed: AdaptivePolicy? = DecodeAdaptivePolicy(bad) catch (e) {
+            let f: AdaptivePolicyError => null,
+        };
+        assert.equal(failed, null)
+    }
+}
+
+test "tree_disagreement_classifier_vote_split_and_regressor_std_boundaries" {
+    let p = DecodeAdaptivePolicy(`{"enable_tree_disagreement":true,"max_tree_disagreement":0.5,"max_tree_std":1.0,"enable_low_margin":false,"enable_missing_input":false,"enable_extreme_zscore":false,"enable_label_disagreement":false,"enable_score_delta":false}`);
+    // 3 trees, 1 disagrees with the ensemble argmax -> rate 1/3 < 0.5: no fire.
+    let consensus = [ForestSignal([0.8, 0.2], 0, [0, 0, 1])];
+    let r1 = EvaluateTriggers(p, consensus);
+    assert.equal(r1.triggers.tree_disagreement, 0);
+    assert.equal(r1.triggered_rows, 0);
+    // 2 of 4 trees disagree -> rate 0.5 == max_tree_disagreement: fires (inclusive).
+    let split = [ForestSignal([0.6, 0.4], 0, [0, 0, 1, 1])];
+    let r2 = EvaluateTriggers(p, split);
+    assert.equal(r2.triggers.tree_disagreement, 1);
+    assert.equal(r2.rows[0].trigger_reasons, "tree_disagreement");
+    // Regressor: population std of [1, 3] is 1.0 == max_tree_std: fires.
+    let reg = [ForestRegSignal(2.0, [1.0, 3.0])];
+    let r3 = EvaluateTriggers(p, reg);
+    assert.equal(r3.triggers.tree_disagreement, 1);
+    // Consensus regression [2, 2] -> std 0: no fire.
+    let reg_ok = [ForestRegSignal(2.0, [2.0, 2.0])];
+    assert.equal(EvaluateTriggers(p, reg_ok).triggers.tree_disagreement, 0);
+    // Non-forest signals no-op cleanly (empty per-tree arrays).
+    let plain = [Signal(false, 0.0, [0.9, 0.1], 0, 0.0)];
+    let r4 = EvaluateTriggers(p, plain);
+    assert.equal(r4.triggers.tree_disagreement, 0);
+    assert.equal(r4.triggered_rows, 0);
+    // Disabled by default: same disagreeing forest does not fire.
+    let off = DefaultAdaptivePolicy();
+    assert.equal(EvaluateTriggers(off, split).triggers.tree_disagreement, 0);
+    // Shadow: fires if either side exceeds the threshold.
+    let chall = [ForestSignal([0.2, 0.8], 1, [1, 1, 1, 1])];
+    let both = EvaluateTriggers(p, split, challenger = chall);
+    assert.equal(both.triggers.tree_disagreement, 1);
+    // Cap still applies with the new reason last in stable order.
+    let cap = DecodeAdaptivePolicy(`{"enable_tree_disagreement":true,"max_tree_disagreement":0.0,"max_escalated_rows":1,"enable_low_margin":false,"enable_missing_input":false,"enable_extreme_zscore":false,"enable_label_disagreement":false,"enable_score_delta":false}`);
+    let many = [ForestSignal([0.6, 0.4], 0, [0, 1]), ForestSignal([0.6, 0.4], 0, [0, 1])];
+    let r5 = EvaluateTriggers(cap, many);
+    assert.equal(r5.triggered_rows, 2);
+    assert.equal(r5.escalated_rows, 1);
+    assert.is_true(r5.capped);
+    assert.equal(r5.rows[0].trigger_reasons, "tree_disagreement");
+}
+
+test "tree_disagreement_end_to_end_on_forest_fixture" {
+    // v3-forest-impute-scale is an 8-tree random forest classifier: with the
+    // trigger enabled, some rows escalate with tree_disagreement; with the
+    // default policy, none do. Predictions are identical regardless.
+    let model = PipelineFixture("v3-forest-impute-scale");
+    let o = PipelineOracle()["v3-forest-impute-scale"];
+    let raw = baml.json.stringify(o.input);
+    let on = RunShadow(model, model, raw, "predict", DecodeAdaptivePolicy(`{"enable_tree_disagreement":true,"max_tree_disagreement":0.0}`));
+    assert.is_true(on.summary.triggers.tree_disagreement >= 1)
+    let off = RunShadow(model, model, raw, "predict", DefaultAdaptivePolicy());
+    assert.equal(off.summary.triggers.tree_disagreement, 0)
+    let semantic = RunBatch(model, raw, "predict", ObservationMode.Semantic);
+    assert.equal(on.predictions, semantic.predictions)
+    assert.equal(off.predictions, semantic.predictions)
+    // Regressor forest: v3-forest-regressor with max_tree_std 0 fires on any variance.
+    let reg = PipelineFixture("v3-forest-regressor");
+    let ro = PipelineOracle()["v3-forest-regressor"];
+    let rraw = baml.json.stringify(ro.input);
+    let reg_on = RunShadow(reg, reg, rraw, "predict", DecodeAdaptivePolicy(`{"enable_tree_disagreement":true,"max_tree_std":0.0}`));
+    assert.is_true(reg_on.summary.triggers.tree_disagreement >= 1)
+    let reg_off = RunShadow(reg, reg, rraw, "predict", DefaultAdaptivePolicy());
+    assert.equal(reg_off.summary.triggers.tree_disagreement, 0)
+    // Non-forest models never fire tree_disagreement.
+    let tree = PipelineFixture("v3-tree-impute");
+    let to = PipelineOracle()["v3-tree-impute"];
+    let tree_on = RunShadow(tree, tree, baml.json.stringify(to.input), "predict", DecodeAdaptivePolicy(`{"enable_tree_disagreement":true,"max_tree_disagreement":0.0,"max_tree_std":0.0}`));
+    assert.equal(tree_on.summary.triggers.tree_disagreement, 0)
 }

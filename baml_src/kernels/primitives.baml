@@ -116,6 +116,8 @@ function IsFinite(x: float) -> bool { x.is_finite() }
 
 function Abs(x: float) -> float { x.abs() }
 
+function Sqrt(x: float) -> float { x.sqrt() }
+
 
 function MaxAbsoluteValue(row: float[]) -> float {
     let maximum = 0.0;

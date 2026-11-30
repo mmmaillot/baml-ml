@@ -12,6 +12,9 @@ class AdaptivePolicy {
     max_proba_delta: float,
     max_pred_delta: float,
     max_escalated_rows: int,
+    enable_tree_disagreement: bool,
+    max_tree_disagreement: float,
+    max_tree_std: float,
 }
 
 
@@ -26,6 +29,9 @@ class AdaptivePolicyOverride {
     max_proba_delta: float?,
     max_pred_delta: float?,
     max_escalated_rows: int?,
+    enable_tree_disagreement: bool?,
+    max_tree_disagreement: float?,
+    max_tree_std: float?,
 }
 
 
@@ -46,6 +52,9 @@ function DefaultAdaptivePolicy() -> AdaptivePolicy {
         max_proba_delta: 0.15,
         max_pred_delta: 1.0,
         max_escalated_rows: 64,
+        enable_tree_disagreement: false,
+        max_tree_disagreement: 0.3,
+        max_tree_std: 1.0,
     }
 }
 
@@ -76,6 +85,16 @@ function ValidateAdaptivePolicy(p: AdaptivePolicy) -> void throws AdaptivePolicy
             message: "policy: max_escalated_rows must be nonnegative",
         };
     }
+    if (!IsFinite(p.max_tree_disagreement) || p.max_tree_disagreement < 0.0 || p.max_tree_disagreement > 1.0) {
+        throw AdaptivePolicyError {
+            message: "policy: max_tree_disagreement must be finite and in [0, 1]",
+        };
+    }
+    if (!IsFinite(p.max_tree_std) || p.max_tree_std < 0.0) {
+        throw AdaptivePolicyError {
+            message: "policy: max_tree_std must be finite and nonnegative",
+        };
+    }
 }
 
 // In BAML 0.26.0 omitted optional fields and explicit null both decode to null.
@@ -103,6 +122,9 @@ function DecodeAdaptivePolicyOverride(raw: string) -> AdaptivePolicyOverride
                 && key != "max_proba_delta"
                 && key != "max_pred_delta"
                 && key != "max_escalated_rows"
+                && key != "enable_tree_disagreement"
+                && key != "max_tree_disagreement"
+                && key != "max_tree_std"
         ) {
             throw AdaptivePolicyError {
                 message: "policy: unknown field " + key,
@@ -134,6 +156,9 @@ function DecodeAdaptivePolicy(raw: string) -> AdaptivePolicy throws AdaptivePoli
         max_proba_delta: overrides.max_proba_delta ?? d.max_proba_delta,
         max_pred_delta: overrides.max_pred_delta ?? d.max_pred_delta,
         max_escalated_rows: overrides.max_escalated_rows ?? d.max_escalated_rows,
+        enable_tree_disagreement: overrides.enable_tree_disagreement ?? d.enable_tree_disagreement,
+        max_tree_disagreement: overrides.max_tree_disagreement ?? d.max_tree_disagreement,
+        max_tree_std: overrides.max_tree_std ?? d.max_tree_std,
     };
     ValidateAdaptivePolicy(policy);
     policy
@@ -167,6 +192,9 @@ function ResolveAdaptivePolicy(mode: ObservationMode, policy: AdaptivePolicy?) -
         max_proba_delta: policy.max_proba_delta,
         max_pred_delta: policy.max_pred_delta,
         max_escalated_rows: policy.max_escalated_rows,
+        enable_tree_disagreement: policy.enable_tree_disagreement,
+        max_tree_disagreement: policy.max_tree_disagreement,
+        max_tree_std: policy.max_tree_std,
     }
 }
 

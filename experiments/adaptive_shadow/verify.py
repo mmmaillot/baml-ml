@@ -63,7 +63,8 @@ def adaptive_calls(records):
             summary = {key: tagged(span, key) for key in ("triggered_rows", "escalated_rows", "capped")}
             summary["triggers"] = {
                 reason: tagged(span, f"triggers.{reason}") for reason in
-                ("missing_input", "extreme_zscore", "low_margin", "label_disagreement", "score_delta")
+                ("missing_input", "extreme_zscore", "low_margin", "label_disagreement", "score_delta",
+                 "tree_disagreement")
             }
             assert summary["escalated_rows"] == len(rows)
         calls.append({"rows": rows, "summary": summary})
@@ -232,7 +233,7 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
         summary = None if name == "healthy" else {
             "triggered_rows": 3, "escalated_rows": len(expected), "capped": len(expected) < 3,
             "triggers": {"missing_input": 1, "extreme_zscore": 1, "low_margin": 2,
-                         "label_disagreement": 0, "score_delta": 0},
+                         "label_disagreement": 0, "score_delta": 0, "tree_disagreement": 0},
         }
         calls = adaptive_calls(records)
         assert calls == [{"rows": expected, "summary": summary}]
@@ -259,6 +260,47 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
     assert not any(sizes[f"{kind}_bytes"] for kind in ("btel", "cas"))
     execute("invalid-policy", predict(model, healthy, "adaptive", invalid_policy), expected_exit=1)
     execute("misapplied-policy", predict(model, healthy, "semantic", policy), expected_exit=1)
+
+    # tree_disagreement (#106): a 3-tree forest where one tree votes against
+    # the ensemble on row 0 only; consensus rows stay un-escalated.
+    def f_tree(threshold, left_probs, right_probs):
+        return {"n_features": 1, "classes": [0, 1], "nodes": [
+            {"left": 1, "right": 2, "feature": 0, "threshold": threshold, "probabilities": []},
+            {"left": -1, "right": -1, "feature": -2, "threshold": -2.0, "probabilities": left_probs},
+            {"left": -1, "right": -1, "feature": -2, "threshold": -2.0, "probabilities": right_probs},
+        ]}
+    forest = canonical_artifact("linear", [[1.0]], [0.0], [], "forest-td")
+    forest["estimator"] = {"kind": "random_forest_classifier", "n_features_in": 1,
+                           "state": {"classes": [0, 1], "trees": [
+                               f_tree(0.0, [0.9, 0.1], [0.1, 0.9]),
+                               f_tree(0.0, [0.9, 0.1], [0.1, 0.9]),
+                               f_tree(10.0, [0.9, 0.1], [0.1, 0.9])]}}
+    fmodel = write_json(out / "forest.json", forest)
+    fdata = write_json(out / "forest-data.json", dict(features=["x"], rows=[[5.0], [-5.0]]))
+    fpolicy = write_json(out / "forest-policy.json", {
+        "enable_tree_disagreement": True, "max_tree_disagreement": 0.3, "max_escalated_rows": 10,
+        "enable_missing_input": False, "enable_extreme_zscore": False, "enable_low_margin": False,
+        "enable_label_disagreement": False, "enable_score_delta": False})
+    result, _ = execute("forest-td", predict(fmodel, fdata, "adaptive", fpolicy, "predict"))
+    assert result["predictions"] == [1, 0]
+    records = spans(query("forest-td"))
+    reasons = row_reasons(records, "EscalatedRow")
+    assert reasons == [(0, "tree_disagreement")], reasons
+    calls = adaptive_calls(records)
+    assert calls[0]["summary"]["triggers"]["tree_disagreement"] == 1
+    assert calls[0]["summary"]["escalated_rows"] == 1 and not calls[0]["summary"]["capped"]
+    # Default policy: tree_disagreement stays off (other triggers may fire).
+    result2, _ = execute("forest-td-off", predict(fmodel, fdata, "adaptive", None, "predict"))
+    assert result2["predictions"] == [1, 0]
+    records2 = spans(query("forest-td-off"))
+    off_reasons = row_reasons(records2, "EscalatedRow")
+    assert all("tree_disagreement" not in r for _, r in off_reasons)
+    off_calls = adaptive_calls(records2)
+    assert all(c["summary"] is None or c["summary"]["triggers"]["tree_disagreement"] == 0 for c in off_calls)
+    adaptive["forest_tree_disagreement"] = {
+        "rows": reasons, "summary": calls[0]["summary"],
+        "default_policy_rows": off_reasons,
+    }
 
     linear = canonical_artifact("linear", [[2.0]], [0.0], [], "linear-base")
     tree = fixture("tree-smoke")
