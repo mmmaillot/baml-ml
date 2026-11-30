@@ -116,6 +116,23 @@ modes. Repeated-call profiler check still requires one preparation for three
 predictions. The historical native observability harness remains a separate
 experiment using low-level functions.
 
+The `v0.4.0` scope (the full sklearn 1.8.0 matrix above, cross-family shadow
+and the `tree_disagreement` trigger) is exercised end to end by the
+self-contained runnable demo [`examples/tabular_shadow/`](../../examples/tabular_shadow/README.md):
+a heterogeneous `ColumnTransformer` `LogisticRegression` champion vs a
+`GradientBoostingClassifier` challenger with string classes, on a curated
+batch that triggers `missing_input`, `extreme_zscore` and
+`label_disagreement,score_delta`. `experiments/standalone/run.sh` runs exactly
+that case on the packed offline binary on Linux x86-64, Linux ARM64 and macOS
+ARM64, asserting the `ShadowOutput` summary and the recorded spans:
+`ShadowEscalatedRow` rows carry `baml_ml.row_index` and
+`baml_ml.trigger_reasons`, every replayed stage span is tagged with
+`baml_ml.shadow_role` (`champion`/`challenger`), and the root span carries
+`baml_ml.champion_estimator_kind` / `baml_ml.challenger_estimator_kind`. The
+demo's [`diff.sql`](../../examples/tabular_shadow/diff.sql) joins those stage
+spans through each `RunSelectiveModel` replay to the shared escalated-row span
+(including `ColumnTransformer` branch steps) for a per-stage SQL diff.
+
 The contract does not include drift computation, dashboards, a collector,
 per-request sampling, remote export, retention, access control or
 cross-process model lifetime. A production deployment must explicitly

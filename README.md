@@ -12,7 +12,7 @@ As generated code and model fleets grow, consistent runtime observation compleme
 
 ## Try it in 30 seconds
 
-Download a prebuilt standalone executable from [GitHub Releases](https://github.com/mmmaillot/baml-ml/releases/latest) (`linux-x86_64`, `linux-arm64`, or `macos-arm64`) and run it on the committed Iris fixture:
+Download a prebuilt standalone executable from [GitHub Releases](https://github.com/mmmaillot/baml-ml/releases/latest) (`linux-x86_64`, `linux-arm64`, or `macos-arm64`) and run it on the committed fixtures:
 
 ```sh
 cat <<'EOF' > batch.json
@@ -31,43 +31,45 @@ EOF
   --observation adaptive \
   --output-format json
 
-# Shadow mode: compares two same-family models, returns champion predictions on
-# stdout, and captures stage-by-stage Full traces for disagreements or anomalies.
+# Shadow mode, cross-family: a LogisticRegression champion vs a
+# GradientBoostingClassifier challenger on the same mixed numeric + categorical
+# schema (examples/tabular_shadow/). Returns champion predictions on stdout and
+# captures stage-by-stage Full traces for the disagreements/anomalies — here a
+# real label_disagreement, a missing_input and an extreme_zscore in one run.
 ./baml-ml shadow \
-  --champion artifacts/fixtures/iris.json \
-  --challenger artifacts/fixtures/iris.json \
-  --input batch.json \
-  --operation predict-proba \
+  --champion examples/tabular_shadow/champion.json \
+  --challenger examples/tabular_shadow/challenger.json \
+  --input examples/tabular_shadow/batch.json \
   --output-format json
 ```
 
-Real `shadow` output on stdout (champion predictions + compact audit summary):
+Real `shadow` output on stdout (champion predictions + compact audit summary;
+see the [runnable demo](examples/tabular_shadow/README.md) for the full walkthrough):
 
 ```json
 {
   "schema_version": 1,
-  "operation": "predict-proba",
-  "estimator_kind": "logistic_multinomial",
-  "champion_model_id": "c2dddfc6973a46ed2923692c34abee58a618907b9f5d4b85b389fa600d7c037a",
-  "challenger_model_id": "c2dddfc6973a46ed2923692c34abee58a618907b9f5d4b85b389fa600d7c037a",
-  "classes": [0, 1, 2],
-  "predictions": [
-    [0.8217064033386522, 0.17829002427778534, 3.5723835624939424e-6],
-    [0.0038088445397161125, 0.37263701903431495, 0.6235541364259689]
-  ],
+  "operation": "predict",
+  "estimator_kind": "logistic_binary",
+  "challenger_estimator_kind": "gradient_boosting_classifier",
+  "champion_model_id": "18ff776f827f765896b4f35f728b91a802761da20beb88dee73bb7c3d0068e35",
+  "challenger_model_id": "0bc04f7bfe07b7f19b127ac63dc3705b7f9f6dd38259e6cbdd0d24f91f7d88b5",
+  "classes": ["churn", "stay"],
+  "predictions": ["stay", "churn", "churn", "stay", "stay", "stay", "stay"],
   "summary": {
-    "total_rows": 2,
-    "triggered_rows": 1,
-    "escalated_rows": 1,
+    "total_rows": 7,
+    "triggered_rows": 3,
+    "escalated_rows": 3,
     "capped": false,
-    "label_disagreements": 0,
-    "max_score_delta": 0.0,
+    "label_disagreements": 1,
+    "max_score_delta": 0.4904050005788199,
     "triggers": {
       "missing_input": 1,
-      "extreme_zscore": 0,
+      "extreme_zscore": 1,
       "low_margin": 0,
-      "label_disagreement": 0,
-      "score_delta": 0
+      "label_disagreement": 1,
+      "score_delta": 1,
+      "tree_disagreement": 0
     },
     "challenger_ok": true,
     "challenger_error": null
@@ -77,11 +79,11 @@ Real `shadow` output on stdout (champion predictions + compact audit summary):
 
 ### What gets recorded for the flagged row
 
-Row 0 has a missing sepal length, so it triggers `missing_input` and is replayed in `Full`. Each pipeline stage becomes its own span with its exact inputs and outputs (values below are from the committed Iris fixture and match the output above):
+In the `predict` run above, row 0 has a missing sepal length, so it triggers `missing_input` and is replayed in `Full`. Each pipeline stage becomes its own span with its exact inputs and outputs (values below are from the committed Iris fixture used by that command):
 
 ![Anatomy of one prediction: input row with a missing value, mean imputation, standardization, linear scores, then softmax probabilities 0.822 / 0.178 / 0.000004, one span per stage](docs/assets/prediction-anatomy.svg)
 
-Inspect stage-by-stage differences between champion and challenger directly from local BTEL recordings using [`semantic-diff.sql`](experiments/adaptive_shadow/semantic-diff.sql) with `baml-cli local recordings query`:
+Inspect stage-by-stage differences between champion and challenger directly from local BTEL recordings with `baml-cli local recordings query` — the runnable demo ships a ready-to-run query at [`examples/tabular_shadow/diff.sql`](examples/tabular_shadow/diff.sql) that also joins `ColumnTransformer` branch spans, and [`semantic-diff.sql`](experiments/adaptive_shadow/semantic-diff.sql) covers flat pipelines:
 
 ```sql
 SELECT escalation.context_metadata['baml_ml.row_index'] AS row_index,
@@ -123,13 +125,13 @@ function ObservedLinear(x: float[][], state: TracePrivate<LinearRegressionModel>
 }
 ```
 
-## Supported scope (`v0.3.0`)
+## Supported scope (`v0.4.0`)
 
-Validated against **scikit-learn 1.8.0**:
+Validated against **scikit-learn 1.8.0** (the `v0.4.0` scope adds ordinal-encoded and string-labeled pipelines, regression trees/forests, gradient and histogram gradient boosting, cross-family shadow, the `tree_disagreement` trigger, and the runnable `examples/tabular_shadow/` demo; validated by the native test suite, the exporter parity checks, the negative conformance catalog, and the offline standalone matrix, which smoke-runs the demo on the packed binary — the committed latency/storage reports below remain the latest *measured performance* evidence and cover the commits they name):
 
 - **Canonical pipeline artifact** ([ADR](docs/architecture/flexible-pipelines-and-forests.md)): one versionless data-only JSON contract with typed `kind` + `state` inference operators for arbitrary-length sequential pipelines (`0..N` steps + 1 estimator) over heterogeneous `(float | string | null)` batches — `SimpleImputer` (`mean`/`median`/`most_frequent`/`constant`, numeric or string), affine scalers (`StandardScaler` with `with_mean`/`with_std` flags, `MinMaxScaler` with optional `clip`, `RobustScaler`, `MaxAbsScaler`), column selectors (`VarianceThreshold`/`SelectKBest`), dense `OneHotEncoder`, `ColumnTransformer` with named branches, and terminal linear regressors (`LinearRegression`, `Ridge`, `Lasso`, `ElasticNet`, `SGDRegressor`, `HuberRegressor`, `LinearSVR`), `LogisticRegression` (binary sigmoid / multinomial softmax, sorted integer or string classes), `SGDClassifier(loss="log_loss")`, `DecisionTreeClassifier` (exact IEEE-754 `binary32` ties-to-even threshold rounding, visited paths and leaves in `Full`), `RandomForestClassifier` or `ExtraTreesClassifier` (bit-exact sklearn probability averaging), and single-output regression trees/forests: `DecisionTreeRegressor` (`decision_tree_regressor`, flat nodes with a scalar finite leaf `value`, same binary32 rounding), `RandomForestRegressor` or `ExtraTreesRegressor` (`random_forest_regressor`, arithmetic mean of per-tree leaf values in estimator order; regression kinds answer `predict` with values and reject `predict-proba`), and gradient boosting: `GradientBoostingRegressor` (`gradient_boosting_regressor`) and `GradientBoostingClassifier` (`gradient_boosting_classifier`, binary stable sigmoid / multiclass softmax over per-stage raw scores, provably constant priors only — `"zero"`, exact-type `DummyRegressor`, or exact-type `DummyClassifier` with a constant `predict_proba` strategy (`stratified`/subclasses rejected) — `loss="squared_error"`/`"log_loss"` only; per-stage cumulative raw scores captured in `Full`), and histogram gradient boosting: `HistGradientBoostingRegressor` / `HistGradientBoostingClassifier` (`hist_gradient_boosting_*`, float64 thresholds with native per-node NaN routing via `missing_go_to_left` — no `SimpleImputer` needed; native categorical splits, other losses and interaction constraints rejected). Classifier outputs carry `classes`/`predictions` as `int[]` or `string[]` matching the fitted labels. Per-step `baml_ml.step_index`/`baml_ml.step_kind` and branch spans, strict input validation.
 - **Observation modes**: `Semantic` (default metadata-only spans), `Timing` (aggregate profiler), `Full` (all stage payloads + one-time model snapshot), `Adaptive` (selective row-level `Full` replay with lazy snapshot and `max_escalated_rows` cap), and `BAML_TELEMETRY=off`.
-- **Standalone CLI**: `predict` and same-family `shadow` (champion/challenger comparison with challenger inference-failure isolation).
+- **Standalone CLI**: `predict` and `shadow` (same-task cross-family champion/challenger comparison — any two classifiers with matching ordered classes, or any two regressors — with challenger inference-failure isolation), plus the self-contained runnable demo in [`examples/tabular_shadow/`](examples/tabular_shadow/README.md) (heterogeneous `ColumnTransformer` champion vs challenger, curated batch with real `label_disagreement`/`missing_input`/`extreme_zscore`, ready-to-run `diff.sql`), smoke-tested by `experiments/standalone/run.sh` on Linux x86-64, Linux ARM64 and macOS ARM64.
 
 See the [architecture overview](docs/architecture/OVERVIEW.md) (five unidirectional layers, invariants, extension playbooks), the [artifact contract](artifacts/README.md) (canonical sklearn exporter API: `export_artifact` / `write_artifact_json` from `artifacts/export_sklearn.py`), the [tree inference ADR](docs/architecture/tree-inference.md), [flexible pipelines & forests ADR](docs/architecture/flexible-pipelines-and-forests.md), [observation contract v1](docs/architecture/observation-contract.md), and [adaptive & shadow ADR](docs/architecture/adaptive-shadow-observation.md) for exact restrictions and export instructions. Unsupported variants are explicitly rejected rather than silently approximated.
 

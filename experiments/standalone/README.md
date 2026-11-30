@@ -59,6 +59,15 @@ credentials are embedded; avoid supplying Boundary credentials for local-only
 use. Native root traces and caller/engine policy are distinct from semantic
 span payload policies; see the [contract](../../docs/architecture/observation-contract.md).
 
+The smoke also runs the committed cross-family demo
+([`examples/tabular_shadow/`](../../examples/tabular_shadow/README.md)):
+`shadow` on its `champion.json` / `challenger.json` / `batch.json`, asserting the
+exact `ShadowOutput` summary (`label_disagreement`, `missing_input`,
+`extreme_zscore`) and the escalated-row spans with their trigger reasons and
+`shadow_role` tags, plus one boosting (`v3-gb-multiclass`) and one
+regression-forest (`v3-forest-regressor`) fixture against the committed
+sklearn 1.8.0 oracle.
+
 The matrix adds macOS ARM64 (macos-15) and Linux ARM64 (ubuntu-24.04-arm).
 These targets remain unqualified until native execution and trace checks pass.
 The Linux binaries target GNU libc; no musl or arbitrary older Linux ABI guarantee.
