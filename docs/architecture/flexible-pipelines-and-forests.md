@@ -24,13 +24,15 @@ steps: [                           // 0..N typed operator steps, ordered
   { kind: "standard_scaler", n_features_in, n_features_out, state: { means, scales } }
   { kind: "one_hot_encoder", n_features_in, n_features_out,
     state: { columns: [{ kind: "string"|"integer", strings, ints }], handle_unknown, drop } }
+  { kind: "ordinal_encoder", n_features_in, n_features_out,
+    state: { columns: [{ kind: "string"|"integer", strings, ints, has_missing_category }], handle_unknown, unknown_value, encoded_missing_value } }
   { kind: "column_transformer", n_features_in, n_features_out,
     state: { branches: [{ name, columns, mode, steps: [AtomicStep] }], remainder, remainder_columns } }
 ]
 estimator: { kind, n_features_in, state }   // state: LinearState | LogisticState | TreeState | ForestState
 ```
 
-Branch `steps` are atomic (`AtomicStep`: imputer/scaler/one-hot only), so a
+Branch `steps` are atomic (`AtomicStep`: imputer/scalers/one-hot/ordinal/selector only), so a
 nested `ColumnTransformer` is rejected by type construction in addition to
 validation.
 
@@ -45,6 +47,10 @@ validation.
   estimator) is validated once at prepare/load time; column kinds are tracked
   statically through the chain and the terminal estimator input must be all
   numeric, so a string can never reach an estimator.
+- Ordinal encoding: a missing cell maps to `encoded_missing_value` only when
+  the column's `has_missing_category` flag is set (NaN was a fitted category);
+  otherwise the cell is an unseen category and follows `handle_unknown` —
+  matching scikit-learn 1.8.0 exactly in both cases.
 - RandomForestClassifier reuses the validated binary32 tree core:
   features are rounded to float32 once per row, `predict_proba` is the
   arithmetic mean of per-tree leaf probabilities accumulated in estimator
@@ -59,7 +65,10 @@ Unsupported variants are rejected at export or load, never approximated:
 extended imputer configurations outside `NaN`/`add_indicator=false`, sparse
 one-hot/column-transformer outputs, `min_frequency`/`max_categories`/
 `infrequent_if_exist` grouping, non-`error`/`ignore` `handle_unknown`, drop
-other than `null`/`first`/`if_binary`, `transformer_weights`, nested column
+other than `null`/`first`/`if_binary`, ordinal `handle_unknown` other than
+`error`/`use_encoded_value`, non-finite or non-integer ordinal `unknown_value`,
+non-finite ordinal `encoded_missing_value`, empty/duplicate/non-integral ordinal
+categories, `transformer_weights`, nested column
 transformers, callable/regex column selectors, arbitrary
 `FunctionTransformer` branches, multi-output forests, non-integer classes,
 OvR/liblinear logistic, scalers on categorical input, nonpositive/non-finite
@@ -86,7 +95,7 @@ column; an all-zero-width encoder is rejected.
 Each executed preprocessing step emits its semantic span tagged with
 `baml_ml.step_index` and `baml_ml.step_kind`, with fitted step state wrapped in
 `@trace.redact`: `ObservedImputeStep`, `ObservedScaleStep`,
-`ObservedOneHotEncode`, and `ObservedColumnTransformer` with per-branch child
+`ObservedOneHotEncode`, `ObservedOrdinalEncode`, and `ObservedColumnTransformer` with per-branch child
 spans `ObservedColumnTransformerBranch` carrying `baml_ml.branch_name` (branch
 sub-steps keep their step-tagged spans and inherit the branch metadata).
 Terminal estimators reuse `ObservedLinear`, `ObservedDecisionScores` /
@@ -101,14 +110,16 @@ branch execution, so the trigger never depends on branch execution order
 (cleanly no-op when no scaler is present); `low_margin`, `label_disagreement`
 and `score_delta` work unchanged on forest averaged probabilities. Failure stages:
 `input_validation`, `imputation`, `standardization`, `one_hot_encoding`,
-`column_transform`, `linear_prediction`, `decision_scores`, `softmax`,
-`tree_traversal`, `forest_traversal`.
+`ordinal_encoding`, `column_transform`, `linear_prediction`, `decision_scores`,
+`softmax`, `tree_traversal`, `forest_traversal`.
 
 ## Evidence
 
-- sklearn 1.8.0 parity fixtures + oracle: `artifacts/fixtures/v3/` (25
+- sklearn 1.8.0 parity fixtures + oracle: `artifacts/fixtures/v3/` (42
   artifacts covering 0/1/multi-step pipelines, all imputer strategies, OHE
-  drop/handle_unknown variants, integer categories, heterogeneous
+  drop/handle_unknown variants, integer categories, ordinal encoder variants
+  (string/integer categories, `error`/`use_encoded_value`, missing-value
+  sentinel), heterogeneous
   ColumnTransformer pipelines, forests, plus chained-transformer named
   selectors, explicit passthrough branches, singleton-category drop blocks
   and multi-scaler z-score aggregation), regenerated in CI through the real

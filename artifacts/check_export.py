@@ -590,6 +590,213 @@ for bad in (QuantileTransformer(), PowerTransformer(), Normalizer(), PolynomialF
     must_reject_step(bad, x99, y99bin)
 rejects_ct(transformers=[("q", QuantileTransformer(), [0, 1])], remainder="drop")  # unsupported bare branch
 
+# #100: dense OrdinalEncoder — string and integer categories, handle_unknown
+# error/use_encoded_value, encoded_missing_value (default NaN and a finite
+# sentinel), standalone and inside ColumnTransformer branches.
+from sklearn.preprocessing import OrdinalEncoder
+
+
+def _eval_ordinal_step(state, x):
+    """Evaluate an exported ordinal_encoder state against raw batch rows."""
+    x = np.asarray(x, dtype=object)
+    out = np.empty(x.shape, dtype=np.float64)
+    emv = state["encoded_missing_value"]
+    emv = np.nan if emv is None else float(emv)
+    for j, col in enumerate(state["columns"]):
+        for i in range(x.shape[0]):
+            v = x[i, j]
+            is_missing = v is None or (isinstance(v, float) and np.isnan(v))
+            if is_missing and col["has_missing_category"]:
+                out[i, j] = emv
+                continue
+            idx = -1
+            if not is_missing:
+                if col["kind"] == "string":
+                    idx = col["strings"].index(v) if v in col["strings"] else -1
+                else:
+                    fv = float(v)
+                    idx = col["ints"].index(fv) if fv in col["ints"] else -1
+            if idx < 0:
+                if state["handle_unknown"] == "error":
+                    raise ValueError("unseen category")
+                out[i, j] = state["unknown_value"]
+            else:
+                out[i, j] = float(idx)
+    return out
+
+
+cat_kinds2 = ["categorical", "categorical"]
+xcat_miss100 = xcat.copy()
+xcat_miss100[0, 0] = np.nan
+xint100 = np.array([[1, 2], [2, 3], [3, 1], [1, 3], [2, 1], [3, 2], [1, 1], [2, 2], [3, 3]],
+                   dtype=np.int64)
+
+# Standalone step parity against the sklearn 1.8.0 oracle: string categories
+# with both handle_unknown modes, plus a finite encoded_missing_value sentinel
+# fitted with a NaN training cell (the NaN category is covered by emv).
+for enc in (OrdinalEncoder(),
+            OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
+            OrdinalEncoder(encoded_missing_value=-1.0)):
+    fit_x = xcat.copy()
+    tx = np.array([["red", "S"], ["blue", "L"], ["purple", "XL"]], dtype=object)
+    if not np.isnan(enc.encoded_missing_value):
+        fit_x[0, 0] = np.nan
+        tx[0, 0] = np.nan
+    enc.fit(fit_x)
+    d, n_out, out_kinds = export_preprocessor(enc, 2, cat_kinds2)
+    assert d["kind"] == "ordinal_encoder" and n_out == 2 and out_kinds == ["numeric", "numeric"]
+    if enc.handle_unknown == "error":
+        try:
+            enc.transform(tx)
+            raise AssertionError("sklearn oracle accepted an unseen category")
+        except ValueError:
+            pass
+        try:
+            _eval_ordinal_step(d["state"], tx)
+            raise AssertionError("exported state accepted an unseen category")
+        except ValueError:
+            pass
+        tx = tx[:2]  # keep only known categories for the parity comparison
+    np.testing.assert_allclose(_eval_ordinal_step(d["state"], tx), enc.transform(tx),
+                               rtol=1e-12, atol=1e-12)
+
+# Default encoded_missing_value stays null on the wire (NaN at runtime); the
+# NaN training category is not representable in strings/ints and is covered by
+# encoded_missing_value, matching sklearn exactly.
+xmiss = xcat.copy()
+xmiss[0, 0] = np.nan
+enc_nan = OrdinalEncoder().fit(xmiss)
+d, _, _ = export_preprocessor(enc_nan, 2, cat_kinds2)
+assert d["state"]["encoded_missing_value"] is None and d["state"]["unknown_value"] is None
+assert all(not (isinstance(v, float) and np.isnan(v))
+           for c in d["state"]["columns"] for v in c["strings"])
+tx = np.array([[np.nan, "S"], ["red", "M"]], dtype=object)
+np.testing.assert_allclose(_eval_ordinal_step(d["state"], tx), enc_nan.transform(tx),
+                           rtol=1e-12, atol=1e-12, equal_nan=True)
+assert d["state"]["columns"][0]["has_missing_category"] is True   # NaN was fitted in column 0
+assert d["state"]["columns"][1]["has_missing_category"] is False
+
+# has_missing_category=false: a missing cell is an unseen category, exactly
+# like sklearn when NaN was not seen during fit — unknown_value in
+# use_encoded_value mode, ValueError in error mode.
+enc_nm = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1).fit(xcat)
+d, _, _ = export_preprocessor(enc_nm, 2, cat_kinds2)
+assert all(not c["has_missing_category"] for c in d["state"]["columns"])
+tx = np.array([[np.nan, "S"], ["red", "M"], ["purple", np.nan]], dtype=object)
+np.testing.assert_allclose(_eval_ordinal_step(d["state"], tx), enc_nm.transform(tx),
+                           rtol=1e-12, atol=1e-12)
+enc_nm_err = OrdinalEncoder().fit(xcat)
+d, _, _ = export_preprocessor(enc_nm_err, 2, cat_kinds2)
+tx = np.array([[np.nan, "S"]], dtype=object)
+for fn in (lambda: enc_nm_err.transform(tx), lambda: _eval_ordinal_step(d["state"], tx)):
+    try:
+        fn()
+        raise AssertionError("missing cell accepted without a fitted NaN category")
+    except ValueError:
+        pass
+
+# All-NaN training column: empty category list with has_missing_category=true
+# is valid and accepted by both the exporter and the runtime validator; null
+# cells map to encoded_missing_value, anything else is an unseen category.
+x_all_nan = np.array([[np.nan, "S"], [np.nan, "M"], [np.nan, "L"]], dtype=object)
+enc_an = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-2,
+                        encoded_missing_value=5.0).fit(x_all_nan)
+d, n_out, out_kinds = export_preprocessor(enc_an, 2, cat_kinds2)
+assert n_out == 2 and out_kinds == ["numeric", "numeric"]
+assert d["state"]["columns"][0] == {"kind": "string", "strings": [], "ints": [],
+                                    "has_missing_category": True}
+tx = np.array([[np.nan, "S"], ["red", "M"]], dtype=object)
+np.testing.assert_allclose(_eval_ordinal_step(d["state"], tx), enc_an.transform(tx),
+                           rtol=1e-12, atol=1e-12)
+enc_an_err = OrdinalEncoder(encoded_missing_value=5.0).fit(x_all_nan)
+d, _, _ = export_preprocessor(enc_an_err, 2, cat_kinds2)
+tx = np.array([["red", "S"]], dtype=object)
+for fn in (lambda: enc_an_err.transform(tx), lambda: _eval_ordinal_step(d["state"], tx)):
+    try:
+        fn()
+        raise AssertionError("unseen value accepted in an all-NaN column under error mode")
+    except ValueError:
+        pass
+
+# Integer (int64) categories export as exact float64 integers.
+enc_int = OrdinalEncoder().fit(xint100)
+d, _, _ = export_preprocessor(enc_int, 2, cat_kinds2)
+assert d["state"]["columns"][0] == {"kind": "integer", "strings": [], "ints": [1.0, 2.0, 3.0],
+                                    "has_missing_category": False}
+np.testing.assert_allclose(_eval_ordinal_step(d["state"], np.array([[3, 2], [1, 1]])),
+                           enc_int.transform(np.array([[3, 2], [1, 1]])), rtol=1e-12, atol=1e-12)
+
+# Full-pipeline parity (standalone and inside ColumnTransformer) against the
+# sklearn oracle, reusing the terminal-state evaluation.
+p = make_pipeline(OrdinalEncoder(), LogisticRegression(max_iter=300)).fit(xcat, ycat)
+a = assert_lot1_parity(p, ["color", "size"], np.array([["red", "S"], ["blue", "L"]], dtype=object))
+assert a["steps"][0]["kind"] == "ordinal_encoder" and a["input_kinds"] == cat_kinds2
+p = make_pipeline(SimpleImputer(strategy="most_frequent"),
+                  OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
+                  LogisticRegression(max_iter=300)).fit(xcat_miss100, ycat)
+a = assert_lot1_parity(p, ["color", "size"], np.array([[None, "M"], ["purple", "XL"]], dtype=object))
+assert [s["kind"] for s in a["steps"]] == ["simple_imputer", "ordinal_encoder"]
+xh_ord = xh.copy()
+xh_ord[5, 2] = "lyon"  # bare ordinal branch column must be complete at fit
+ct_ord_tree = make_pipeline(ColumnTransformer(
+    [("num", make_pipeline(SimpleImputer(), StandardScaler()), [0, 1]),
+     ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"), OrdinalEncoder()), [2])],
+    remainder="drop"), DecisionTreeClassifier(max_depth=4, random_state=42)).fit(xh, yh)
+a = export_artifact(ct_ord_tree, ["age", "income", "c"])
+assert a["steps"][0]["state"]["branches"][1]["steps"][-1]["kind"] == "ordinal_encoder"
+xt_ord = np.asarray(_preprocessed(ct_ord_tree, xh), dtype=np.float64)
+est = a["estimator"]
+assert est["kind"] == "decision_tree_classifier"
+probs = np.array([_eval_tree_nodes(est["state"]["nodes"], xt_ord.astype(np.float32)[r]) for r in range(len(xh))])
+np.testing.assert_allclose(probs, ct_ord_tree.predict_proba(xh), rtol=1e-5, atol=1e-7)
+assert [est["state"]["classes"][i] for i in np.argmax(probs, axis=1)] == [int(v) for v in ct_ord_tree.predict(xh)]
+ct_ord_forest = make_pipeline(ColumnTransformer(
+    [("num", make_pipeline(SimpleImputer(), StandardScaler()), [0, 1]),
+     ("cat", OrdinalEncoder(), [2])],  # bare branch normalized to a 1-step pipeline
+    remainder="drop"), RandomForestClassifier(n_estimators=8, max_depth=4, random_state=42)).fit(xh_ord, yh)
+a = assert_lot1_parity(ct_ord_forest, ["age", "income", "c"], xh_ord[:5])
+assert a["steps"][0]["state"]["branches"][1]["steps"][0]["kind"] == "ordinal_encoder"
+assert a["estimator"]["kind"] == "random_forest_classifier"
+
+# Rejection cases: unsupported options/dtypes, non-finite sentinels, numeric
+# input, and hand-mutated fitted category lists.
+def must_reject_ordinal(step, x, kinds=None):
+    step.fit(x)
+    try:
+        export_preprocessor(step, x.shape[1], kinds or ["categorical"] * x.shape[1])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unsupported ordinal encoder exported")
+
+
+must_reject_ordinal(OrdinalEncoder(dtype=np.float32), xcat)
+must_reject_ordinal(OrdinalEncoder(min_frequency=2), xcat)
+must_reject_ordinal(OrdinalEncoder(max_categories=2), xcat)
+must_reject_ordinal(OrdinalEncoder(encoded_missing_value=np.inf), xcat)
+must_reject_ordinal(OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=np.nan), xcat)
+try:
+    OrdinalEncoder(handle_unknown="infrequent_if_exist").fit(xcat)
+    raise AssertionError("infrequent_if_exist accepted at fit")
+except (ValueError, TypeError):
+    pass
+try:
+    export_preprocessor(OrdinalEncoder().fit(xcat), 2, ["numeric", "numeric"])
+    raise AssertionError("ordinal encoder on numeric input exported")
+except ValueError:
+    pass
+for bad_cats in (np.array(["red", "red"], dtype=object),      # duplicate
+                 np.array([], dtype=object),                   # empty
+                 np.array([1.5, 2.5], dtype=np.float64),        # non-integral
+                 np.array([2**60, 1], dtype=np.int64)):         # outside exact float64 range
+    enc = OrdinalEncoder().fit(xcat if bad_cats.dtype.kind in "OUS" else xint100)
+    enc.categories_ = [bad_cats, np.array(["L", "M", "S"], dtype=object) if bad_cats.dtype.kind in "OUS" else np.array([1, 2, 3], dtype=np.int64)]
+    try:
+        export_preprocessor(enc, 2, cat_kinds2)
+        raise AssertionError(f"bad categories exported: {bad_cats.tolist()}")
+    except ValueError:
+        pass
+
 # Review regressions: output-name propagation across chained ColumnTransformers,
 # explicit passthrough branches, remainder complement and zero-width one-hot blocks.
 import pandas as pd

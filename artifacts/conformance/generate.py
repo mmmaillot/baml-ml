@@ -251,6 +251,90 @@ def mutations():
 
     mut("selector-kind-state-mismatch", syn, selector_kind_state_mismatch, "artifact: step kind/state mismatch")
 
+    # #100: dense ordinal encoder negative conformance.
+    def ordinal_columns():
+        return [
+            {"kind": "string", "strings": ["x", "y"], "ints": [], "has_missing_category": False},
+            {"kind": "integer", "strings": [], "ints": [1.0, 2.0], "has_missing_category": True},
+            {"kind": "string", "strings": ["a", "b"], "ints": [], "has_missing_category": False},
+            {"kind": "string", "strings": ["p", "q"], "ints": [], "has_missing_category": False},
+        ]
+
+    def ordinal_state(**over):
+        st = {
+            "columns": ordinal_columns(),
+            "handle_unknown": "error",
+            "unknown_value": None,
+            "encoded_missing_value": None,
+        }
+        st.update(over)
+        return st
+
+    def replace_with_ordinal(d, state, n_out=4, all_categorical=True):
+        if all_categorical:
+            d["input_kinds"] = ["categorical"] * 4
+        replace_with_step(d, affine_step("ordinal_encoder", state, 4, n_out), n_out)
+
+    mut("ordinal-bad-handle-unknown", syn,
+        lambda d: replace_with_ordinal(d, ordinal_state(handle_unknown="warn")),
+        "artifact: unsupported ordinal handle_unknown")
+    mut("ordinal-unknown-value-in-error-mode", syn,
+        lambda d: replace_with_ordinal(d, ordinal_state(unknown_value=-1.0)),
+        "artifact: ordinal unknown_value requires use_encoded_value")
+    mut("ordinal-use-encoded-null-unknown", syn,
+        lambda d: replace_with_ordinal(d, ordinal_state(handle_unknown="use_encoded_value")),
+        "artifact: invalid ordinal unknown_value")
+
+    def ordinal_duplicate(d):
+        cols = ordinal_columns()
+        cols[0] = {"kind": "string", "strings": ["x", "x"], "ints": [], "has_missing_category": False}
+        replace_with_ordinal(d, ordinal_state(columns=cols))
+
+    mut("ordinal-duplicate-category", syn, ordinal_duplicate, "artifact: duplicate ordinal category")
+
+    def ordinal_empty(d):
+        cols = ordinal_columns()
+        cols[0] = {"kind": "string", "strings": [], "ints": [], "has_missing_category": False}
+        replace_with_ordinal(d, ordinal_state(columns=cols))
+
+    mut("ordinal-empty-categories", syn, ordinal_empty, "artifact: empty ordinal categories")
+
+    def ordinal_non_integral(d):
+        cols = ordinal_columns()
+        cols[1] = {"kind": "integer", "strings": [], "ints": [1.5, 2.0], "has_missing_category": False}
+        replace_with_ordinal(d, ordinal_state(columns=cols))
+
+    mut("ordinal-non-integral-category", syn, ordinal_non_integral, "artifact: invalid ordinal integer category")
+
+    def ordinal_missing_column_field(d):
+        cols = ordinal_columns()
+        cols[0].pop("has_missing_category")
+        replace_with_ordinal(d, ordinal_state(columns=cols))
+
+    mut("ordinal-missing-column-field", syn, ordinal_missing_column_field,
+        "artifact: missing field 'has_missing_category' in ordinal column")
+    mut("ordinal-on-numeric-input", syn,
+        lambda d: replace_with_ordinal(d, ordinal_state(), all_categorical=False),
+        "artifact: ordinal encoder on numeric input")
+    mut("ordinal-output-mismatch", syn,
+        lambda d: replace_with_ordinal(d, ordinal_state(), n_out=3),
+        "artifact: ordinal encoder must preserve feature count")
+
+    def ordinal_kind_state_mismatch(d):
+        ohe_state = {"columns": [{"kind": "string", "strings": ["x"], "ints": [], "has_missing_category": False}],
+                     "handle_unknown": "error", "drop": None}
+        replace_with_step(d, affine_step("ordinal_encoder", ohe_state), 4)
+
+    mut("ordinal-kind-state-mismatch", syn, ordinal_kind_state_mismatch, "artifact: step kind/state mismatch")
+
+    def ordinal_missing_state_field(d):
+        st = ordinal_state()
+        st.pop("encoded_missing_value")
+        replace_with_ordinal(d, st)
+
+    mut("ordinal-missing-state-field", syn, ordinal_missing_state_field,
+        "artifact: missing field 'encoded_missing_value' in ordinal state")
+
     def remainder_wrong_order(d):
         d["steps"][0]["state"]["remainder_columns"] = [2]
 

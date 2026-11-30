@@ -45,7 +45,7 @@ function BranchStepsError(steps: AtomicStep[], n_in: int, kinds: ColumnKind[]) -
     let err = StepError(s.kind, s.n_features_in, s.n_features_out, s.state, sub_kinds);
     if (err != "") { return err; }
     expected = s.n_features_out;
-    if (s.kind == "one_hot_encoder") {
+    if (s.kind == "one_hot_encoder" || s.kind == "ordinal_encoder") {
       sub_kinds = NumericColumnKinds(expected);
     }
     if (s.kind == "column_selector") {
@@ -114,6 +114,14 @@ function StepError(kind: string, n_in: int, n_out: int, state: StepState, kinds:
     // the total encoder output must keep at least one column.
     if (out < 1) { return "artifact: one-hot output has zero width"; }
     if (n_out != out) { return "artifact: one-hot output dimension mismatch"; }
+    return "";
+  }
+  if (kind == "ordinal_encoder") {
+    if (!(state is OrdinalEncoderStep)) { return "artifact: step kind/state mismatch"; }
+    let err = OrdinalEncoderStateError(state, n_in);
+    if (err != "") { return err; }
+    for (let j = 0; j < n_in; j += 1) { if (kinds[j] != ColumnKind.Categorical) { return "artifact: ordinal encoder on numeric input"; } }
+    if (n_out != n_in) { return "artifact: ordinal encoder must preserve feature count"; }
     return "";
   }
   if (kind == "column_transformer") {
@@ -250,7 +258,7 @@ function PipelineArtifactError(a: FittedPipelineArtifact) -> string {
     let err = PipelineStepError(s, expected, kinds);
     if (err != "") { return err; }
     expected = s.n_features_out;
-    if (s.kind == "one_hot_encoder" || s.kind == "column_transformer") {
+    if (s.kind == "one_hot_encoder" || s.kind == "ordinal_encoder" || s.kind == "column_transformer") {
       kinds = NumericColumnKinds(expected);
     }
     if (s.kind == "column_selector") {

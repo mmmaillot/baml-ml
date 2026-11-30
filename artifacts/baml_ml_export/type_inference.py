@@ -8,7 +8,7 @@ emitted by each fitted step so named column selectors resolve against them.
 import numpy as np
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler, MaxAbsScaler, OneHotEncoder
+from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler, MaxAbsScaler, OneHotEncoder, OrdinalEncoder
 from sklearn.feature_selection import VarianceThreshold, SelectKBest
 from sklearn.compose import ColumnTransformer
 
@@ -17,8 +17,9 @@ from .preprocessors import BARE_BRANCH_TYPES
 
 # Steps that preserve the 1:1 mapping between current columns and raw inputs.
 # Column selectors (VarianceThreshold/SelectKBest) change the width and break
-# the mapping, like OneHotEncoder and ColumnTransformer.
-IDENTITY_STEP_TYPES = (SimpleImputer, StandardScaler, MinMaxScaler, RobustScaler, MaxAbsScaler)
+# the mapping, like OneHotEncoder and ColumnTransformer. OrdinalEncoder keeps
+# the width and order (only the column kinds become numeric).
+IDENTITY_STEP_TYPES = (SimpleImputer, StandardScaler, MinMaxScaler, RobustScaler, MaxAbsScaler, OrdinalEncoder)
 
 
 def output_names(step, names, width):
@@ -55,7 +56,7 @@ def _step_requirements(step, width, names):
         return _uniform("numeric", width)
     if t in (VarianceThreshold, SelectKBest):
         return {}
-    if t is OneHotEncoder:
+    if t is OneHotEncoder or t is OrdinalEncoder:
         return _uniform("categorical", width)
     if t is ColumnTransformer:
         return _column_transformer_requirements(step, width, names)

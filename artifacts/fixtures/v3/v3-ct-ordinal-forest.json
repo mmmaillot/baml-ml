@@ -1,0 +1,622 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "age",
+    "income",
+    "city"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "categorical"
+  ],
+  "steps": [
+    {
+      "kind": "column_transformer",
+      "n_features_in": 3,
+      "n_features_out": 3,
+      "state": {
+        "branches": [
+          {
+            "name": "num",
+            "columns": [
+              0,
+              1
+            ],
+            "mode": "pipeline",
+            "steps": [
+              {
+                "kind": "simple_imputer",
+                "n_features_in": 2,
+                "n_features_out": 2,
+                "state": {
+                  "strategy": "mean",
+                  "value_kind": "numeric",
+                  "statistics": [
+                    40.49302219131267,
+                    56988.22397377852
+                  ],
+                  "fill_strings": []
+                }
+              },
+              {
+                "kind": "standard_scaler",
+                "n_features_in": 2,
+                "n_features_out": 2,
+                "state": {
+                  "means": [
+                    40.49302219131267,
+                    56988.22397377852
+                  ],
+                  "scales": [
+                    11.59991044584084,
+                    17006.27184412634
+                  ],
+                  "with_mean": true,
+                  "with_std": true
+                }
+              }
+            ]
+          },
+          {
+            "name": "cat",
+            "columns": [
+              2
+            ],
+            "mode": "pipeline",
+            "steps": [
+              {
+                "kind": "ordinal_encoder",
+                "n_features_in": 1,
+                "n_features_out": 1,
+                "state": {
+                  "columns": [
+                    {
+                      "kind": "string",
+                      "strings": [
+                        "berlin",
+                        "lyon",
+                        "madrid",
+                        "paris"
+                      ],
+                      "ints": [],
+                      "has_missing_category": false
+                    }
+                  ],
+                  "handle_unknown": "error",
+                  "unknown_value": null,
+                  "encoded_missing_value": null
+                }
+              }
+            ]
+          }
+        ],
+        "remainder": "drop",
+        "remainder_columns": []
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "random_forest_classifier",
+    "n_features_in": 3,
+    "state": {
+      "classes": [
+        0,
+        1
+      ],
+      "trees": [
+        {
+          "n_features": 3,
+          "classes": [
+            0,
+            1
+          ],
+          "nodes": [
+            {
+              "left": 1,
+              "right": 4,
+              "feature": 0,
+              "threshold": -0.19248398393392563,
+              "probabilities": []
+            },
+            {
+              "left": 2,
+              "right": 3,
+              "feature": 1,
+              "threshold": -0.9284873157739639,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            }
+          ]
+        },
+        {
+          "n_features": 3,
+          "classes": [
+            0,
+            1
+          ],
+          "nodes": [
+            {
+              "left": 1,
+              "right": 6,
+              "feature": 2,
+              "threshold": 1.5,
+              "probabilities": []
+            },
+            {
+              "left": 2,
+              "right": 3,
+              "feature": 2,
+              "threshold": 0.5,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 0,
+              "threshold": 0.07345648109912872,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            }
+          ]
+        },
+        {
+          "n_features": 3,
+          "classes": [
+            0,
+            1
+          ],
+          "nodes": [
+            {
+              "left": 1,
+              "right": 6,
+              "feature": 1,
+              "threshold": -1.153075933456421,
+              "probabilities": []
+            },
+            {
+              "left": 2,
+              "right": 5,
+              "feature": 1,
+              "threshold": -1.5032098293304443,
+              "probabilities": []
+            },
+            {
+              "left": 3,
+              "right": 4,
+              "feature": 1,
+              "threshold": -1.5595644116401672,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            }
+          ]
+        },
+        {
+          "n_features": 3,
+          "classes": [
+            0,
+            1
+          ],
+          "nodes": [
+            {
+              "left": 1,
+              "right": 4,
+              "feature": 2,
+              "threshold": 1.5,
+              "probabilities": []
+            },
+            {
+              "left": 2,
+              "right": 3,
+              "feature": 1,
+              "threshold": -0.7610158920288086,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            }
+          ]
+        },
+        {
+          "n_features": 3,
+          "classes": [
+            0,
+            1
+          ],
+          "nodes": [
+            {
+              "left": 1,
+              "right": 4,
+              "feature": 2,
+              "threshold": 1.5,
+              "probabilities": []
+            },
+            {
+              "left": 2,
+              "right": 3,
+              "feature": 1,
+              "threshold": -0.7964458465576172,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            }
+          ]
+        },
+        {
+          "n_features": 3,
+          "classes": [
+            0,
+            1
+          ],
+          "nodes": [
+            {
+              "left": 1,
+              "right": 6,
+              "feature": 1,
+              "threshold": -0.7964458465576172,
+              "probabilities": []
+            },
+            {
+              "left": 2,
+              "right": 3,
+              "feature": 1,
+              "threshold": -1.307891845703125,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 1,
+              "threshold": -0.8936678171157837,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            }
+          ]
+        },
+        {
+          "n_features": 3,
+          "classes": [
+            0,
+            1
+          ],
+          "nodes": [
+            {
+              "left": 1,
+              "right": 4,
+              "feature": 1,
+              "threshold": -0.5811934024095535,
+              "probabilities": []
+            },
+            {
+              "left": 2,
+              "right": 3,
+              "feature": 2,
+              "threshold": 2.0,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            }
+          ]
+        },
+        {
+          "n_features": 3,
+          "classes": [
+            0,
+            1
+          ],
+          "nodes": [
+            {
+              "left": 1,
+              "right": 8,
+              "feature": 0,
+              "threshold": 0.6777746677398682,
+              "probabilities": []
+            },
+            {
+              "left": 2,
+              "right": 3,
+              "feature": 1,
+              "threshold": -1.251537263393402,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "left": 4,
+              "right": 5,
+              "feature": 2,
+              "threshold": 0.5,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "left": 6,
+              "right": 7,
+              "feature": 1,
+              "threshold": -0.3337767422199249,
+              "probabilities": []
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.25,
+                0.75
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "left": -1,
+              "right": -1,
+              "feature": -2,
+              "threshold": -2.0,
+              "probabilities": [
+                0.0,
+                1.0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "model_id": "eacb8d9fbd4a8abcaea0792d2bf7c829ab260d3da05b01c479391e084c514a15"
+}

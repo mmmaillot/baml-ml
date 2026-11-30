@@ -1,0 +1,66 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "color",
+    "size"
+  ],
+  "input_kinds": [
+    "categorical",
+    "categorical"
+  ],
+  "steps": [
+    {
+      "kind": "ordinal_encoder",
+      "n_features_in": 2,
+      "n_features_out": 2,
+      "state": {
+        "columns": [
+          {
+            "kind": "string",
+            "strings": [
+              "blue",
+              "green",
+              "red"
+            ],
+            "ints": [],
+            "has_missing_category": true
+          },
+          {
+            "kind": "string",
+            "strings": [
+              "L",
+              "M",
+              "S"
+            ],
+            "ints": [],
+            "has_missing_category": false
+          }
+        ],
+        "handle_unknown": "error",
+        "unknown_value": null,
+        "encoded_missing_value": -1.0
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "logistic_binary",
+    "n_features_in": 2,
+    "state": {
+      "weights": [
+        [
+          0.7430672799579999,
+          0.05798239248194407
+        ]
+      ],
+      "intercepts": [
+        -0.6153307036397444
+      ],
+      "classes": [
+        0,
+        1
+      ]
+    }
+  },
+  "model_id": "e62b4370fdd20488b5dd63006542b87f63ca67adc4da3d53337720f960e7c862"
+}

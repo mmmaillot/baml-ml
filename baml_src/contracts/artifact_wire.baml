@@ -53,11 +53,12 @@ function StepStateKeys(kind: string) -> string[] {
   if (kind == "max_abs_scaler") { return ["scales"]; }
   if (kind == "column_selector") { return ["indices"]; }
   if (kind == "one_hot_encoder") { return ["columns", "handle_unknown", "drop"]; }
+  if (kind == "ordinal_encoder") { return ["columns", "handle_unknown", "unknown_value", "encoded_missing_value"]; }
   ["branches", "remainder", "remainder_columns"]
 }
 
 function AnyOtherStepState(m: map<string, json>, kind: string) -> bool {
-  for (let other in ["simple_imputer", "standard_scaler", "min_max_scaler", "robust_scaler", "max_abs_scaler", "column_selector", "one_hot_encoder", "column_transformer"]) {
+  for (let other in ["simple_imputer", "standard_scaler", "min_max_scaler", "robust_scaler", "max_abs_scaler", "column_selector", "one_hot_encoder", "ordinal_encoder", "column_transformer"]) {
     if (other != kind && KeysEqual(m, StepStateKeys(other))) { return true; }
   }
   false
@@ -95,6 +96,21 @@ function TreeNodesWireError(nodes: json[]?) -> string {
 }
 
 
+// Shared wire shape of one fitted category list per column (one-hot and
+// ordinal encoders): one-hot columns carry exactly kind/strings/ints, ordinal
+// columns additionally carry has_missing_category.
+
+function CategoryColumnsWireError(cols: json[]?, what: string, fields: string[]) -> string {
+  if (cols == null) { return "artifact: " + what + " columns must be an array"; }
+  for (let i = 0; i < cols.length(); i += 1) {
+    let c = JsonMap(cols[i]);
+    if (c == null) { return "artifact: " + what + " column must be an object"; }
+    let err = ObjectFieldsError(c, fields, what + " column");
+    if (err != "") { return err; }
+  }
+  ""
+}
+
 function StepStateWireError(kind: string, m: map<string, json>?) -> string {
   if (m == null) { return "artifact: step state must be an object"; }
   if (!KeysEqual(m, StepStateKeys(kind))) {
@@ -103,19 +119,16 @@ function StepStateWireError(kind: string, m: map<string, json>?) -> string {
       else if (kind == "standard_scaler" || kind == "min_max_scaler" || kind == "robust_scaler" || kind == "max_abs_scaler") { "scaler state" }
       else if (kind == "column_selector") { "column selector state" }
       else if (kind == "one_hot_encoder") { "one-hot state" }
+      else if (kind == "ordinal_encoder") { "ordinal state" }
       else { "column transformer state" };
     return ObjectFieldsError(m, StepStateKeys(kind), what);
   }
-  if (kind == "one_hot_encoder") {
-    let cols = JsonArr(m["columns"]);
-    if (cols == null) { return "artifact: one-hot columns must be an array"; }
-    for (let i = 0; i < cols.length(); i += 1) {
-      let c = JsonMap(cols[i]);
-      if (c == null) { return "artifact: one-hot column must be an object"; }
-      let err = ObjectFieldsError(c, ["kind", "strings", "ints"], "one-hot column");
-      if (err != "") { return err; }
+  if (kind == "one_hot_encoder" || kind == "ordinal_encoder") {
+    if (kind == "one_hot_encoder") {
+      return CategoryColumnsWireError(JsonArr(m["columns"]), "one-hot", ["kind", "strings", "ints"]);
     }
-    return "";
+    return CategoryColumnsWireError(JsonArr(m["columns"]), "ordinal",
+                                    ["kind", "strings", "ints", "has_missing_category"]);
   }
   if (kind == "column_transformer") {
     let branches = JsonArr(m["branches"]);
@@ -146,7 +159,8 @@ function StepWireError(m: map<string, json>?, in_branch: bool) -> string {
   if (kind == null) { return "artifact: step kind must be a string"; }
   if (in_branch && kind == "column_transformer") { return "artifact: nested column transformer"; }
   if (kind != "simple_imputer" && kind != "standard_scaler" && kind != "min_max_scaler" && kind != "robust_scaler"
-      && kind != "max_abs_scaler" && kind != "column_selector" && kind != "one_hot_encoder" && kind != "column_transformer") {
+      && kind != "max_abs_scaler" && kind != "column_selector" && kind != "one_hot_encoder" && kind != "ordinal_encoder"
+      && kind != "column_transformer") {
     return "artifact: unsupported pipeline step kind";
   }
   StepStateWireError(kind, JsonMap(m["state"]))

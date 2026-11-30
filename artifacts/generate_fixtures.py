@@ -26,7 +26,7 @@ from sklearn.datasets import load_diabetes, load_iris
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler, MaxAbsScaler, OneHotEncoder
+from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler, MaxAbsScaler, OneHotEncoder, OrdinalEncoder
 from sklearn.feature_selection import VarianceThreshold, SelectKBest, f_classif
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LinearRegression, LogisticRegression
@@ -487,6 +487,67 @@ def build_fixtures():
         remainder="drop")),
         ("est", LogisticRegression(max_iter=1000))]).fit(xh99, yh)
     fixtures["v3-ct-branch-selector-logreg"] = (ct_sel, hetero_features, hetero_kinds, hetero_rows99)
+
+    # #100: dense OrdinalEncoder — string and integer categories,
+    # handle_unknown error/use_encoded_value, encoded_missing_value sentinel,
+    # standalone and inside ColumnTransformer branches.
+    ord_logreg = make_pipeline(OrdinalEncoder(), LogisticRegression(max_iter=500)).fit(xcat, ycat)
+    fixtures["v3-ordinal-logreg"] = (
+        ord_logreg, cat_features, ["categorical", "categorical"],
+        {"features": cat_features, "rows": [["red", "S"], ["blue", "L"]]},
+    )
+    # Fitted without NaN (has_missing_category=false): the null batch row is an
+    # unseen category and maps to unknown_value (-1), exactly like sklearn.
+    ord_ue = make_pipeline(OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
+                           LogisticRegression(max_iter=500)).fit(xcat, ycat)
+    fixtures["v3-ordinal-use-encoded"] = (
+        ord_ue, cat_features, ["categorical", "categorical"],
+        {"features": cat_features, "rows": [["purple", "XL"], ["red", "S"], [None, "M"]]},
+    )
+    ord_int = make_pipeline(OrdinalEncoder(), LogisticRegression(max_iter=500)).fit(xint, ycat)
+    fixtures["v3-ordinal-int-categories"] = (
+        ord_int, ["code_a", "code_b"], ["categorical", "categorical"],
+        {"features": ["code_a", "code_b"], "rows": [[1, 2], [3, 3]]},
+    )
+    strimp_ord = make_pipeline(SimpleImputer(strategy="most_frequent"), OrdinalEncoder(),
+                               LogisticRegression(max_iter=500)).fit(xcat_miss, ycat)
+    fixtures["v3-strimpute-ordinal-logreg"] = (
+        strimp_ord, cat_features, ["categorical", "categorical"],
+        {"features": cat_features, "rows": [[None, "M"], ["blue", "L"], ["red", None]]},
+    )
+    # encoded_missing_value sentinel: the encoder is fitted with a NaN cell (the
+    # NaN category is covered by encoded_missing_value), and the batch holds a
+    # null row.
+    xcat_emv = xcat.copy()
+    xcat_emv[0, 0] = np.nan
+    ord_emv = make_pipeline(OrdinalEncoder(encoded_missing_value=-1.0),
+                            LogisticRegression(max_iter=500)).fit(xcat_emv, ycat)
+    fixtures["v3-ordinal-missing-sentinel"] = (
+        ord_emv, cat_features, ["categorical", "categorical"],
+        {"features": cat_features, "rows": [[None, "M"], ["green", "L"]]},
+    )
+    # ColumnTransformer: string-imputed ordinal branch -> decision tree, and a
+    # bare OrdinalEncoder branch -> random forest.
+    ct_ord = Pipeline([("ct", ColumnTransformer(
+        [("num", make_pipeline(SimpleImputer(), StandardScaler()), [0, 1]),
+         ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"), OrdinalEncoder()), [2])],
+        remainder="drop")),
+        ("est", DecisionTreeClassifier(max_depth=4, random_state=42))]).fit(xh, yh)
+    fixtures["v3-ct-ordinal-tree"] = (
+        ct_ord, hetero_features, hetero_kinds,
+        {"features": hetero_features, "rows": hetero_rows},
+    )
+    xh_ord = xh.copy()
+    xh_ord[5, 2] = "lyon"  # bare ordinal branch columns must be complete
+    ct_ord_f = Pipeline([("ct", ColumnTransformer(
+        [("num", make_pipeline(SimpleImputer(), StandardScaler()), [0, 1]),
+         ("cat", OrdinalEncoder(), [2])],
+        remainder="drop")),
+        ("est", RandomForestClassifier(n_estimators=8, max_depth=4, random_state=42))]).fit(xh_ord, yh)
+    fixtures["v3-ct-ordinal-forest"] = (
+        ct_ord_f, hetero_features, hetero_kinds,
+        {"features": hetero_features, "rows": [[25.0, 55000.0, "paris"], [30.0, 40000.0, "berlin"]]},
+    )
     return fixtures
 
 

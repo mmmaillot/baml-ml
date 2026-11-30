@@ -108,6 +108,24 @@ test "conformance_non_finite_parameters_rejected_in_memory" {
   assert.equal(PipelineArtifactError(iris2), "artifact: non-finite imputer statistic")
 }
 
+test "conformance_ordinal_non_finite_and_unknown_value_rejected_in_memory" {
+  // JSON has no non-finite float form, so these ordinal mutations are applied
+  // to the decoded fixture directly.
+  let a = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/v3/v3-ordinal-logreg.json"));
+  assert.equal(PipelineArtifactError(a), "");
+  let enc = a.steps[0].state;
+  if (enc is OrdinalEncoderStep) { enc.encoded_missing_value = float.inf(); }
+  assert.equal(PipelineArtifactError(a), "artifact: non-finite ordinal encoded_missing_value")
+  let b = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/v3/v3-ordinal-logreg.json"));
+  let enc2 = b.steps[0].state;
+  if (enc2 is OrdinalEncoderStep) { enc2.handle_unknown = "use_encoded_value"; } // unknown_value stays null
+  assert.equal(PipelineArtifactError(b), "artifact: invalid ordinal unknown_value")
+  let c = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/v3/v3-ordinal-use-encoded.json"));
+  let enc3 = c.steps[0].state;
+  if (enc3 is OrdinalEncoderStep) { enc3.unknown_value = float.nan(); }
+  assert.equal(PipelineArtifactError(c), "artifact: invalid ordinal unknown_value")
+}
+
 test "conformance_kind_state_mismatch_rejected_in_memory" {
   let v3 = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/synthetic.json")));
   v3.steps[0].kind = "one_hot_encoder"; // payload is a column transformer

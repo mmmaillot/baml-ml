@@ -125,3 +125,96 @@ test "v3_affine_scalers_and_selector_reject_malformed_state" {
   if (ss3 is ColumnSelectorStep) { ss3.indices = [0, 7]; }
   assert.is_true(PipelineArtifactError(s) != "");
 }
+
+test "v3_ordinal_encoder_unseen_missing_and_modes" {
+  let m = LoadPipelineModel("artifacts/fixtures/v3/v3-ordinal-logreg.json");
+  let f = baml.json.stringify(["color", "size"]);
+  assert.equal(CatHandleError(m, `{"features":${f},"rows":[["red","S"]]}`), "")
+  assert.equal(CatHandleError(m, `{"features":${f},"rows":[["purple","S"]]}`), "ordinal_encoding: unseen category in column 0")
+  // A number in a string-category column is an unseen category under error.
+  assert.equal(CatHandleError(m, `{"features":${f},"rows":[[5,"S"]]}`), "ordinal_encoding: unseen category in column 0")
+  // Integer-coded categories compare numerically.
+  let mi = LoadPipelineModel("artifacts/fixtures/v3/v3-ordinal-int-categories.json");
+  let fi = baml.json.stringify(["code_a", "code_b"]);
+  assert.equal(CatHandleError(mi, `{"features":${fi},"rows":[[1,2]]}`), "")
+  assert.equal(CatHandleError(mi, `{"features":${fi},"rows":[[9,2]]}`), "ordinal_encoding: unseen category in column 0")
+  // use_encoded_value maps unseen categories to unknown_value instead of failing.
+  let mu = LoadPipelineModel("artifacts/fixtures/v3/v3-ordinal-use-encoded.json");
+  assert.equal(CatHandleError(mu, `{"features":${f},"rows":[["purple","XL"]]}`), "")
+  // Fitted without a NaN category (has_missing_category=false): a null cell is
+  // an unseen category — error in error mode, unknown_value in use_encoded_value.
+  assert.equal(CatHandleError(m, `{"features":${f},"rows":[[null,"S"]]}`), "ordinal_encoding: unseen category in column 0")
+  assert.equal(CatHandleError(mu, `{"features":${f},"rows":[[null,"XL"]]}`), "")
+  // Fitted with a NaN category (has_missing_category=true): a null cell maps to
+  // encoded_missing_value (finite sentinel in this fixture, NaN by default).
+  let mm = LoadPipelineModel("artifacts/fixtures/v3/v3-ordinal-missing-sentinel.json");
+  assert.equal(CatHandleError(mm, `{"features":${f},"rows":[[null,"M"]]}`), "")
+  // Full and Semantic modes agree and match the sklearn oracle.
+  let o = PipelineOracle()["v3-ordinal-use-encoded"];
+  let raw_input = baml.json.stringify(o.input);
+  let model = CategoricalFixture("v3-ordinal-use-encoded");
+  let full = RunBatch(model, raw_input, "predict-proba", ObservationMode.Full);
+  let semantic = RunBatch(model, raw_input, "predict-proba", ObservationMode.Semantic);
+  assert.equal(full.predictions, semantic.predictions)
+  let expected = o.predict_proba;
+  let got = full.predictions;
+  assert.is_true(expected != null && got is float[][])
+  if (expected != null && got is float[][]) {
+    assert.is_true(NearMatrix(got, expected))
+  }
+}
+
+test "v3_rejects_malformed_ordinal_payloads" {
+  let base = CategoricalFixture("v3-ordinal-logreg");
+  assert.equal(PipelineArtifactError(DecodePipelineArtifact(base)), "");
+  let a = DecodePipelineArtifact(base);
+  let enc = a.steps[0].state;
+  if (enc is OrdinalEncoderStep) { enc.handle_unknown = "warn"; }
+  assert.is_true(PipelineArtifactError(a) != "");
+  a = DecodePipelineArtifact(base);
+  let enc2 = a.steps[0].state;
+  if (enc2 is OrdinalEncoderStep) { enc2.handle_unknown = "use_encoded_value"; } // unknown_value still null
+  assert.is_true(PipelineArtifactError(a) != "");
+  a = DecodePipelineArtifact(base);
+  let enc3 = a.steps[0].state;
+  if (enc3 is OrdinalEncoderStep) { enc3.unknown_value = -1.0; } // error mode keeps null
+  assert.is_true(PipelineArtifactError(a) != "");
+  a = DecodePipelineArtifact(base);
+  let enc4 = a.steps[0].state;
+  if (enc4 is OrdinalEncoderStep) { enc4.encoded_missing_value = float.inf(); }
+  assert.is_true(PipelineArtifactError(a) != "");
+  a = DecodePipelineArtifact(base);
+  let enc5 = a.steps[0].state;
+  if (enc5 is OrdinalEncoderStep) { enc5.columns[0].strings = ["red", "red"]; }
+  assert.is_true(PipelineArtifactError(a) != "");
+  a = DecodePipelineArtifact(base);
+  let enc6 = a.steps[0].state;
+  if (enc6 is OrdinalEncoderStep) { enc6.columns[0].strings = []; } // has_missing_category stays false
+  assert.equal(PipelineArtifactError(a), "artifact: empty ordinal categories");
+  // An all-NaN fitted column (empty category list + has_missing_category) is
+  // valid: missing cells map to encoded_missing_value, anything else is unseen.
+  a = DecodePipelineArtifact(base);
+  let enc8 = a.steps[0].state;
+  if (enc8 is OrdinalEncoderStep) {
+    enc8.columns[0].strings = [];
+    enc8.columns[0].has_missing_category = true;
+    enc8.encoded_missing_value = -1.0;
+  }
+  assert.equal(PipelineArtifactError(a), "");
+  let mall = PreparePipelineModel(baml.json.stringify(a));
+  assert.equal(CatHandleError(mall, `{"features":${baml.json.stringify(["color", "size"])},"rows":[[null,"S"]]}`), "")
+  assert.equal(CatHandleError(mall, `{"features":${baml.json.stringify(["color", "size"])},"rows":[["red","S"]]}`), "ordinal_encoding: unseen category in column 0")
+  a = DecodePipelineArtifact(base);
+  let enc7 = a.steps[0].state;
+  if (enc7 is OrdinalEncoderStep) { enc7.columns[0].kind = "integer"; enc7.columns[0].ints = [1.5]; enc7.columns[0].strings = []; }
+  assert.is_true(PipelineArtifactError(a) != "");
+  a = DecodePipelineArtifact(base);
+  a.steps[0].n_features_out = 99;
+  assert.is_true(PipelineArtifactError(a) != "");
+  a = DecodePipelineArtifact(base);
+  a.input_kinds[0] = "numeric";
+  assert.equal(PipelineArtifactError(a), "artifact: ordinal encoder on numeric input");
+  a = DecodePipelineArtifact(base);
+  a.steps[0].kind = "one_hot_encoder"; // payload is still an ordinal state
+  assert.is_true(PipelineLoadFails(baml.json.stringify(a)));
+}

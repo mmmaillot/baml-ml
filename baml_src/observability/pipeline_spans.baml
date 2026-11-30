@@ -94,6 +94,14 @@ function ObservedOneHotEncode(batch: TabularBatch, state: TracePrivate<OneHotEnc
   r.batch
 }
 
+
+// @contract(btel-v1)
+function ObservedOrdinalEncode(batch: TabularBatch, state: TracePrivate<OrdinalEncoderStep>) -> TabularBatch throws InferenceFailure {
+  let r = OrdinalStepCore(batch, state.value);
+  if (!r.ok) { throw InferenceFailure { stage: "ordinal_encoding", message: r.error }; }
+  r.batch
+}
+
 // Internal: execute one validated step. Used by top-level pipelines and by
 // column transformer branches; the caller supplies the step index metadata.
 // Dispatch follows the typed state; the kind tag is validated to match at load.
@@ -124,6 +132,9 @@ function RunOneStepState(cur: TabularBatch, kind: string, n_in: int, n_out: int,
   }
   if (state is OneHotEncoderStep) {
     return ObservedOneHotEncode(cur, TracePrivate<OneHotEncoderStep> { value: state }, $trace = StepOptions(opts, index, kind));
+  }
+  if (state is OrdinalEncoderStep) {
+    return ObservedOrdinalEncode(cur, TracePrivate<OrdinalEncoderStep> { value: state }, $trace = StepOptions(opts, index, kind));
   }
   if (state is ColumnTransformerStep) {
     return ObservedColumnTransformer(cur, TracePrivate<ColumnTransformerStep> { value: state }, n_in, n_out, index, opts, exec, $trace = StepOptions(opts, index, kind));
