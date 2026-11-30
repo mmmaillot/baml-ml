@@ -25,7 +25,7 @@ steps: [                           // 0..N typed operator steps, ordered
   { kind: "one_hot_encoder", n_features_in, n_features_out,
     state: { columns: [{ kind: "string"|"integer", strings, ints }], handle_unknown, drop } }
   { kind: "ordinal_encoder", n_features_in, n_features_out,
-    state: { columns: [{ kind: "string"|"integer", strings, ints }], handle_unknown, unknown_value, encoded_missing_value } }
+    state: { columns: [{ kind: "string"|"integer", strings, ints, has_missing_category }], handle_unknown, unknown_value, encoded_missing_value } }
   { kind: "column_transformer", n_features_in, n_features_out,
     state: { branches: [{ name, columns, mode, steps: [AtomicStep] }], remainder, remainder_columns } }
 ]
@@ -47,6 +47,10 @@ validation.
   estimator) is validated once at prepare/load time; column kinds are tracked
   statically through the chain and the terminal estimator input must be all
   numeric, so a string can never reach an estimator.
+- Ordinal encoding: a missing cell maps to `encoded_missing_value` only when
+  the column's `has_missing_category` flag is set (NaN was a fitted category);
+  otherwise the cell is an unseen category and follows `handle_unknown` —
+  matching scikit-learn 1.8.0 exactly in both cases.
 - RandomForestClassifier reuses the validated binary32 tree core:
   features are rounded to float32 once per row, `predict_proba` is the
   arithmetic mean of per-tree leaf probabilities accumulated in estimator

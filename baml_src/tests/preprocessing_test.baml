@@ -141,7 +141,12 @@ test "v3_ordinal_encoder_unseen_missing_and_modes" {
   // use_encoded_value maps unseen categories to unknown_value instead of failing.
   let mu = LoadPipelineModel("artifacts/fixtures/v3/v3-ordinal-use-encoded.json");
   assert.equal(CatHandleError(mu, `{"features":${f},"rows":[["purple","XL"]]}`), "")
-  // Missing cells use encoded_missing_value (finite sentinel in this fixture).
+  // Fitted without a NaN category (has_missing_category=false): a null cell is
+  // an unseen category — error in error mode, unknown_value in use_encoded_value.
+  assert.equal(CatHandleError(m, `{"features":${f},"rows":[[null,"S"]]}`), "ordinal_encoding: unseen category in column 0")
+  assert.equal(CatHandleError(mu, `{"features":${f},"rows":[[null,"XL"]]}`), "")
+  // Fitted with a NaN category (has_missing_category=true): a null cell maps to
+  // encoded_missing_value (finite sentinel in this fixture, NaN by default).
   let mm = LoadPipelineModel("artifacts/fixtures/v3/v3-ordinal-missing-sentinel.json");
   assert.equal(CatHandleError(mm, `{"features":${f},"rows":[[null,"M"]]}`), "")
   // Full and Semantic modes agree and match the sklearn oracle.

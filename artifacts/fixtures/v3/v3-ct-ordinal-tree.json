@@ -93,7 +93,8 @@
                         "madrid",
                         "paris"
                       ],
-                      "ints": []
+                      "ints": [],
+                      "has_missing_category": false
                     }
                   ],
                   "handle_unknown": "error",
@@ -199,5 +200,5 @@
       ]
     }
   },
-  "model_id": "47cd3b20aa83bc4729c96a5c81d333aab95c116954dea8cd92526523d00f45ab"
+  "model_id": "a1259eeb75e710a7f51c25064765181e4e8e1fcfc4420bb928c9f6496ce7b608"
 }

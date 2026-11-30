@@ -254,10 +254,10 @@ def mutations():
     # #100: dense ordinal encoder negative conformance.
     def ordinal_columns():
         return [
-            {"kind": "string", "strings": ["x", "y"], "ints": []},
-            {"kind": "integer", "strings": [], "ints": [1.0, 2.0]},
-            {"kind": "string", "strings": ["a", "b"], "ints": []},
-            {"kind": "string", "strings": ["p", "q"], "ints": []},
+            {"kind": "string", "strings": ["x", "y"], "ints": [], "has_missing_category": False},
+            {"kind": "integer", "strings": [], "ints": [1.0, 2.0], "has_missing_category": True},
+            {"kind": "string", "strings": ["a", "b"], "ints": [], "has_missing_category": False},
+            {"kind": "string", "strings": ["p", "q"], "ints": [], "has_missing_category": False},
         ]
 
     def ordinal_state(**over):
@@ -287,24 +287,32 @@ def mutations():
 
     def ordinal_duplicate(d):
         cols = ordinal_columns()
-        cols[0] = {"kind": "string", "strings": ["x", "x"], "ints": []}
+        cols[0] = {"kind": "string", "strings": ["x", "x"], "ints": [], "has_missing_category": False}
         replace_with_ordinal(d, ordinal_state(columns=cols))
 
     mut("ordinal-duplicate-category", syn, ordinal_duplicate, "artifact: duplicate ordinal category")
 
     def ordinal_empty(d):
         cols = ordinal_columns()
-        cols[0] = {"kind": "string", "strings": [], "ints": []}
+        cols[0] = {"kind": "string", "strings": [], "ints": [], "has_missing_category": False}
         replace_with_ordinal(d, ordinal_state(columns=cols))
 
     mut("ordinal-empty-categories", syn, ordinal_empty, "artifact: empty ordinal categories")
 
     def ordinal_non_integral(d):
         cols = ordinal_columns()
-        cols[1] = {"kind": "integer", "strings": [], "ints": [1.5, 2.0]}
+        cols[1] = {"kind": "integer", "strings": [], "ints": [1.5, 2.0], "has_missing_category": False}
         replace_with_ordinal(d, ordinal_state(columns=cols))
 
     mut("ordinal-non-integral-category", syn, ordinal_non_integral, "artifact: invalid ordinal integer category")
+
+    def ordinal_missing_column_field(d):
+        cols = ordinal_columns()
+        cols[0].pop("has_missing_category")
+        replace_with_ordinal(d, ordinal_state(columns=cols))
+
+    mut("ordinal-missing-column-field", syn, ordinal_missing_column_field,
+        "artifact: missing field 'has_missing_category' in ordinal column")
     mut("ordinal-on-numeric-input", syn,
         lambda d: replace_with_ordinal(d, ordinal_state(), all_categorical=False),
         "artifact: ordinal encoder on numeric input")
@@ -313,7 +321,7 @@ def mutations():
         "artifact: ordinal encoder must preserve feature count")
 
     def ordinal_kind_state_mismatch(d):
-        ohe_state = {"columns": [{"kind": "string", "strings": ["x"], "ints": []}],
+        ohe_state = {"columns": [{"kind": "string", "strings": ["x"], "ints": [], "has_missing_category": False}],
                      "handle_unknown": "error", "drop": None}
         replace_with_step(d, affine_step("ordinal_encoder", ohe_state), 4)
 

@@ -605,14 +605,17 @@ def _eval_ordinal_step(state, x):
     for j, col in enumerate(state["columns"]):
         for i in range(x.shape[0]):
             v = x[i, j]
-            if v is None or (isinstance(v, float) and np.isnan(v)):
+            is_missing = v is None or (isinstance(v, float) and np.isnan(v))
+            if is_missing and col["has_missing_category"]:
                 out[i, j] = emv
                 continue
-            if col["kind"] == "string":
-                idx = col["strings"].index(v) if v in col["strings"] else -1
-            else:
-                fv = float(v)
-                idx = col["ints"].index(fv) if fv in col["ints"] else -1
+            idx = -1
+            if not is_missing:
+                if col["kind"] == "string":
+                    idx = col["strings"].index(v) if v in col["strings"] else -1
+                else:
+                    fv = float(v)
+                    idx = col["ints"].index(fv) if fv in col["ints"] else -1
             if idx < 0:
                 if state["handle_unknown"] == "error":
                     raise ValueError("unseen category")
@@ -670,11 +673,33 @@ assert all(not (isinstance(v, float) and np.isnan(v))
 tx = np.array([[np.nan, "S"], ["red", "M"]], dtype=object)
 np.testing.assert_allclose(_eval_ordinal_step(d["state"], tx), enc_nan.transform(tx),
                            rtol=1e-12, atol=1e-12, equal_nan=True)
+assert d["state"]["columns"][0]["has_missing_category"] is True   # NaN was fitted in column 0
+assert d["state"]["columns"][1]["has_missing_category"] is False
+
+# has_missing_category=false: a missing cell is an unseen category, exactly
+# like sklearn when NaN was not seen during fit — unknown_value in
+# use_encoded_value mode, ValueError in error mode.
+enc_nm = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1).fit(xcat)
+d, _, _ = export_preprocessor(enc_nm, 2, cat_kinds2)
+assert all(not c["has_missing_category"] for c in d["state"]["columns"])
+tx = np.array([[np.nan, "S"], ["red", "M"], ["purple", np.nan]], dtype=object)
+np.testing.assert_allclose(_eval_ordinal_step(d["state"], tx), enc_nm.transform(tx),
+                           rtol=1e-12, atol=1e-12)
+enc_nm_err = OrdinalEncoder().fit(xcat)
+d, _, _ = export_preprocessor(enc_nm_err, 2, cat_kinds2)
+tx = np.array([[np.nan, "S"]], dtype=object)
+for fn in (lambda: enc_nm_err.transform(tx), lambda: _eval_ordinal_step(d["state"], tx)):
+    try:
+        fn()
+        raise AssertionError("missing cell accepted without a fitted NaN category")
+    except ValueError:
+        pass
 
 # Integer (int64) categories export as exact float64 integers.
 enc_int = OrdinalEncoder().fit(xint100)
 d, _, _ = export_preprocessor(enc_int, 2, cat_kinds2)
-assert d["state"]["columns"][0] == {"kind": "integer", "strings": [], "ints": [1.0, 2.0, 3.0]}
+assert d["state"]["columns"][0] == {"kind": "integer", "strings": [], "ints": [1.0, 2.0, 3.0],
+                                    "has_missing_category": False}
 np.testing.assert_allclose(_eval_ordinal_step(d["state"], np.array([[3, 2], [1, 1]])),
                            enc_int.transform(np.array([[3, 2], [1, 1]])), rtol=1e-12, atol=1e-12)
 

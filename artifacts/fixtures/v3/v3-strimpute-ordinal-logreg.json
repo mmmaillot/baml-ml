@@ -37,7 +37,8 @@
               "green",
               "red"
             ],
-            "ints": []
+            "ints": [],
+            "has_missing_category": false
           },
           {
             "kind": "string",
@@ -46,7 +47,8 @@
               "M",
               "S"
             ],
-            "ints": []
+            "ints": [],
+            "has_missing_category": false
           }
         ],
         "handle_unknown": "error",
@@ -74,5 +76,5 @@
       ]
     }
   },
-  "model_id": "635fcbcebf487b38daae996643a48bf59cd60fdfa6725c9855c1ecb0fc99bded"
+  "model_id": "d5c2ba397b8d07d2b8d393807158e47a1789b661f999fe90a4ee89ec4188b454"
 }

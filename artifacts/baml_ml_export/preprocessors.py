@@ -228,46 +228,48 @@ def _export_one_hot_encoder(step, width, col_kinds):
 
 
 def _ordinal_categories(cats):
-    """One fitted category list -> wire column payload (kind/strings/ints).
+    """One fitted category list -> wire column payload.
 
-    NaN categories are excluded from the wire lists: NaN has no JSON form and
-    missing cells are encoded through encoded_missing_value at runtime, which
-    is exactly sklearn's behavior when NaN was seen during fit. Anything else
-    non-string/non-integral, non-finite or out of the exact float64 integer
-    range is rejected.
+    Wire shape: { kind, strings, ints, has_missing_category }. A NaN fitted
+    category has no JSON form, so it is excluded from strings/ints and flagged
+    via has_missing_category: at runtime a null cell then maps to
+    encoded_missing_value (sklearn's behavior when NaN was seen during fit);
+    when the flag is false a null cell is an unseen category, exactly like
+    sklearn. Anything else non-string/non-integral, non-finite or out of the
+    exact float64 integer range is rejected.
     """
     cats = np.asarray(cats)
     if cats.ndim != 1 or len(cats) == 0:
         raise ValueError("invalid fitted categories")
     if cats.dtype.kind in "OUS":
         strings = []
+        has_missing = False
         for v in cats.tolist():
             if isinstance(v, str):
                 strings.append(v)
             elif isinstance(v, float) and np.isnan(v):
-                continue  # missing category: covered by encoded_missing_value
+                has_missing = True
             else:
                 raise ValueError("non-string category in string column")
-        if not strings:
+        if not strings and not has_missing:
             raise ValueError("empty ordinal categories")
         if len(set(strings)) != len(strings):
             raise ValueError("duplicate ordinal category")
-        return dict(kind="string", strings=strings, ints=[])
+        return dict(kind="string", strings=strings, ints=[], has_missing_category=has_missing)
     if cats.dtype.kind in "iuf":
         vals = cats.astype(np.float64)
+        has_missing = bool(np.any(np.isnan(vals)))
         finite = vals[np.isfinite(vals)]
-        if np.any(np.isnan(vals)):
-            pass  # missing category: covered by encoded_missing_value
         if np.any(~np.isfinite(vals) & ~np.isnan(vals)):
             raise ValueError("non-finite ordinal category")
-        if len(finite) == 0:
+        if len(finite) == 0 and not has_missing:
             raise ValueError("empty ordinal categories")
-        if np.any(finite != np.floor(finite)) or np.any(np.abs(finite) >= 2**53):
+        if len(finite) and (np.any(finite != np.floor(finite)) or np.any(np.abs(finite) >= 2**53)):
             raise ValueError("ordinal integer category outside exact float64 range")
         ints = [float(v) for v in finite.tolist()]
         if len(set(ints)) != len(ints):
             raise ValueError("duplicate ordinal category")
-        return dict(kind="integer", strings=[], ints=ints)
+        return dict(kind="integer", strings=[], ints=ints, has_missing_category=has_missing)
     raise ValueError("unsupported ordinal category dtype")
 
 

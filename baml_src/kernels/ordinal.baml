@@ -3,6 +3,7 @@ class OrdinalColumn {
   kind string // "string" | "integer"
   strings string[]
   ints float[]
+  has_missing_category bool // true when NaN was a fitted category (then null cells map to encoded_missing_value, like sklearn)
 }
 
 
@@ -106,9 +107,12 @@ function OrdinalStepCore(b: TabularBatch, enc: OrdinalEncoderStep) -> BatchResul
             }
           }
         }
-        if (is_missing) {
+        // A missing cell maps to encoded_missing_value only when NaN was a
+        // fitted category; otherwise it is an unseen category, exactly like
+        // scikit-learn 1.8.0 when NaN was not seen during fit.
+        if (is_missing && col.has_missing_category) {
           row.push(missing);
-        } else if (idx < 0) {
+        } else if (is_missing || idx < 0) {
           if (enc.handle_unknown == "error") {
             err = "ordinal_encoding: unseen category in column " + j.to_string();
           } else {

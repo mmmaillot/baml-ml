@@ -23,7 +23,8 @@
               1.0,
               2.0,
               3.0
-            ]
+            ],
+            "has_missing_category": false
           },
           {
             "kind": "integer",
@@ -32,7 +33,8 @@
               1.0,
               2.0,
               3.0
-            ]
+            ],
+            "has_missing_category": false
           }
         ],
         "handle_unknown": "error",
@@ -60,5 +62,5 @@
       ]
     }
   },
-  "model_id": "73bc0a8a5f52c3188ce9289c6821faaf7672807e0a425b54ea442ba05519719a"
+  "model_id": "41c0e155eb41b0258c725033d34fcf38a701ff666ddc017832e315bc713e3f37"
 }

@@ -97,14 +97,15 @@ function TreeNodesWireError(nodes: json[]?) -> string {
 
 
 // Shared wire shape of one fitted category list per column (one-hot and
-// ordinal encoders): each column carries exactly kind/strings/ints.
+// ordinal encoders): one-hot columns carry exactly kind/strings/ints, ordinal
+// columns additionally carry has_missing_category.
 
-function CategoryColumnsWireError(cols: json[]?, what: string) -> string {
+function CategoryColumnsWireError(cols: json[]?, what: string, fields: string[]) -> string {
   if (cols == null) { return "artifact: " + what + " columns must be an array"; }
   for (let i = 0; i < cols.length(); i += 1) {
     let c = JsonMap(cols[i]);
     if (c == null) { return "artifact: " + what + " column must be an object"; }
-    let err = ObjectFieldsError(c, ["kind", "strings", "ints"], what + " column");
+    let err = ObjectFieldsError(c, fields, what + " column");
     if (err != "") { return err; }
   }
   ""
@@ -123,8 +124,11 @@ function StepStateWireError(kind: string, m: map<string, json>?) -> string {
     return ObjectFieldsError(m, StepStateKeys(kind), what);
   }
   if (kind == "one_hot_encoder" || kind == "ordinal_encoder") {
-    let what = if (kind == "one_hot_encoder") { "one-hot" } else { "ordinal" };
-    return CategoryColumnsWireError(JsonArr(m["columns"]), what);
+    if (kind == "one_hot_encoder") {
+      return CategoryColumnsWireError(JsonArr(m["columns"]), "one-hot", ["kind", "strings", "ints"]);
+    }
+    return CategoryColumnsWireError(JsonArr(m["columns"]), "ordinal",
+                                    ["kind", "strings", "ints", "has_missing_category"]);
   }
   if (kind == "column_transformer") {
     let branches = JsonArr(m["branches"]);

@@ -191,6 +191,11 @@
       "expect_error_contains": "artifact: invalid ordinal integer category"
     },
     {
+      "id": "ordinal-missing-column-field",
+      "file": "mutations/ordinal-missing-column-field.json",
+      "expect_error_contains": "artifact: missing field 'has_missing_category' in ordinal column"
+    },
+    {
       "id": "ordinal-on-numeric-input",
       "file": "mutations/ordinal-on-numeric-input.json",
       "expect_error_contains": "artifact: ordinal encoder on numeric input"

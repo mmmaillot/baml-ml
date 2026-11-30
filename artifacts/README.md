@@ -25,12 +25,15 @@ from the same revision, so artifacts and binaries are regenerated together.
   `OneHotEncoder` (string or signed-integer
   categories, `handle_unknown` `error`/`ignore`, `drop` `null`/`first`/`if_binary`),
   dense `OrdinalEncoder` (per-column string or exact-float64-range integer
-  categories, `handle_unknown` `error`/`use_encoded_value` with a finite
+  categories plus a `has_missing_category` flag, `handle_unknown`
+  `error`/`use_encoded_value` with a finite
   integer `unknown_value`, `encoded_missing_value` default `NaN` or a finite
   sentinel; `infrequent_categories`/`min_frequency`/`max_categories`,
   non-`float64` dtypes, non-finite sentinels and empty/duplicate categories
-  are rejected; a `NaN` training category is covered by
-  `encoded_missing_value`),
+  are rejected; a `NaN` training category is flagged by `has_missing_category`
+  and covered by `encoded_missing_value`, while a missing cell without a
+  fitted NaN category is an unseen category — error or `unknown_value` —
+  exactly like scikit-learn 1.8.0),
   column-mask selectors `VarianceThreshold`/`SelectKBest` exported as a single
   `column_selector` operator (`state: { indices }`, strictly ascending,
   in-bounds, non-empty; works on both batch tracks and inside transformer

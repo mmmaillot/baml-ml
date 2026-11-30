@@ -27,7 +27,8 @@
               "x",
               "y"
             ],
-            "ints": []
+            "ints": [],
+            "has_missing_category": false
           },
           {
             "kind": "integer",
@@ -35,7 +36,8 @@
             "ints": [
               1.0,
               2.0
-            ]
+            ],
+            "has_missing_category": true
           },
           {
             "kind": "string",
@@ -43,7 +45,8 @@
               "a",
               "b"
             ],
-            "ints": []
+            "ints": [],
+            "has_missing_category": false
           },
           {
             "kind": "string",
@@ -51,7 +54,8 @@
               "p",
               "q"
             ],
-            "ints": []
+            "ints": [],
+            "has_missing_category": false
           }
         ],
         "handle_unknown": "warn",

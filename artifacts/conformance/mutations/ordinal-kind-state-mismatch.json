@@ -26,7 +26,8 @@
             "strings": [
               "x"
             ],
-            "ints": []
+            "ints": [],
+            "has_missing_category": false
           }
         ],
         "handle_unknown": "error",

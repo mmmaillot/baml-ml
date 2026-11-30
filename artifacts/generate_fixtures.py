@@ -496,11 +496,13 @@ def build_fixtures():
         ord_logreg, cat_features, ["categorical", "categorical"],
         {"features": cat_features, "rows": [["red", "S"], ["blue", "L"]]},
     )
+    # Fitted without NaN (has_missing_category=false): the null batch row is an
+    # unseen category and maps to unknown_value (-1), exactly like sklearn.
     ord_ue = make_pipeline(OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
                            LogisticRegression(max_iter=500)).fit(xcat, ycat)
     fixtures["v3-ordinal-use-encoded"] = (
         ord_ue, cat_features, ["categorical", "categorical"],
-        {"features": cat_features, "rows": [["purple", "XL"], ["red", "S"]]},
+        {"features": cat_features, "rows": [["purple", "XL"], ["red", "S"], [None, "M"]]},
     )
     ord_int = make_pipeline(OrdinalEncoder(), LogisticRegression(max_iter=500)).fit(xint, ycat)
     fixtures["v3-ordinal-int-categories"] = (
