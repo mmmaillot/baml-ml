@@ -189,8 +189,21 @@ test "v3_rejects_malformed_ordinal_payloads" {
   assert.is_true(PipelineArtifactError(a) != "");
   a = DecodePipelineArtifact(base);
   let enc6 = a.steps[0].state;
-  if (enc6 is OrdinalEncoderStep) { enc6.columns[0].strings = []; }
-  assert.is_true(PipelineArtifactError(a) != "");
+  if (enc6 is OrdinalEncoderStep) { enc6.columns[0].strings = []; } // has_missing_category stays false
+  assert.equal(PipelineArtifactError(a), "artifact: empty ordinal categories");
+  // An all-NaN fitted column (empty category list + has_missing_category) is
+  // valid: missing cells map to encoded_missing_value, anything else is unseen.
+  a = DecodePipelineArtifact(base);
+  let enc8 = a.steps[0].state;
+  if (enc8 is OrdinalEncoderStep) {
+    enc8.columns[0].strings = [];
+    enc8.columns[0].has_missing_category = true;
+    enc8.encoded_missing_value = -1.0;
+  }
+  assert.equal(PipelineArtifactError(a), "");
+  let mall = PreparePipelineModel(baml.json.stringify(a));
+  assert.equal(CatHandleError(mall, `{"features":${baml.json.stringify(["color", "size"])},"rows":[[null,"S"]]}`), "")
+  assert.equal(CatHandleError(mall, `{"features":${baml.json.stringify(["color", "size"])},"rows":[["red","S"]]}`), "ordinal_encoding: unseen category in column 0")
   a = DecodePipelineArtifact(base);
   let enc7 = a.steps[0].state;
   if (enc7 is OrdinalEncoderStep) { enc7.columns[0].kind = "integer"; enc7.columns[0].ints = [1.5]; enc7.columns[0].strings = []; }

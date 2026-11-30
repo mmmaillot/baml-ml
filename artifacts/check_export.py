@@ -695,6 +695,29 @@ for fn in (lambda: enc_nm_err.transform(tx), lambda: _eval_ordinal_step(d["state
     except ValueError:
         pass
 
+# All-NaN training column: empty category list with has_missing_category=true
+# is valid and accepted by both the exporter and the runtime validator; null
+# cells map to encoded_missing_value, anything else is an unseen category.
+x_all_nan = np.array([[np.nan, "S"], [np.nan, "M"], [np.nan, "L"]], dtype=object)
+enc_an = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-2,
+                        encoded_missing_value=5.0).fit(x_all_nan)
+d, n_out, out_kinds = export_preprocessor(enc_an, 2, cat_kinds2)
+assert n_out == 2 and out_kinds == ["numeric", "numeric"]
+assert d["state"]["columns"][0] == {"kind": "string", "strings": [], "ints": [],
+                                    "has_missing_category": True}
+tx = np.array([[np.nan, "S"], ["red", "M"]], dtype=object)
+np.testing.assert_allclose(_eval_ordinal_step(d["state"], tx), enc_an.transform(tx),
+                           rtol=1e-12, atol=1e-12)
+enc_an_err = OrdinalEncoder(encoded_missing_value=5.0).fit(x_all_nan)
+d, _, _ = export_preprocessor(enc_an_err, 2, cat_kinds2)
+tx = np.array([["red", "S"]], dtype=object)
+for fn in (lambda: enc_an_err.transform(tx), lambda: _eval_ordinal_step(d["state"], tx)):
+    try:
+        fn()
+        raise AssertionError("unseen value accepted in an all-NaN column under error mode")
+    except ValueError:
+        pass
+
 # Integer (int64) categories export as exact float64 integers.
 enc_int = OrdinalEncoder().fit(xint100)
 d, _, _ = export_preprocessor(enc_int, 2, cat_kinds2)

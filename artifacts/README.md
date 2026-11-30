@@ -29,8 +29,10 @@ from the same revision, so artifacts and binaries are regenerated together.
   `error`/`use_encoded_value` with a finite
   integer `unknown_value`, `encoded_missing_value` default `NaN` or a finite
   sentinel; `infrequent_categories`/`min_frequency`/`max_categories`,
-  non-`float64` dtypes, non-finite sentinels and empty/duplicate categories
-  are rejected; a `NaN` training category is flagged by `has_missing_category`
+  non-`float64` dtypes, non-finite sentinels and duplicate categories
+  are rejected (an empty category list is valid only with
+  `has_missing_category`, i.e. an all-NaN training column); a `NaN` training
+  category is flagged by `has_missing_category`
   and covered by `encoded_missing_value`, while a missing cell without a
   fitted NaN category is an unseen category — error or `unknown_value` —
   exactly like scikit-learn 1.8.0),

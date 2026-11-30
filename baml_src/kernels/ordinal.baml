@@ -20,7 +20,10 @@ class OrdinalEncoderStep {
 function OrdinalColumnError(col: OrdinalColumn) -> string {
   let n = if (col.kind == "string") { col.strings.length() } else { col.ints.length() };
   if (col.kind != "string" && col.kind != "integer") { return "artifact: unsupported ordinal category kind"; }
-  if (n == 0) { return "artifact: empty ordinal categories"; }
+  // An empty category list is valid only when NaN was the sole fitted
+  // category (all-NaN training column): has_missing_category covers missing
+  // cells through encoded_missing_value and everything else is unseen.
+  if (n == 0 && !col.has_missing_category) { return "artifact: empty ordinal categories"; }
   if (col.kind == "string") {
     if (col.ints.length() != 0) { return "artifact: malformed ordinal string categories"; }
     for (let i = 0; i < n; i += 1) {
