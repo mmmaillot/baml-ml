@@ -1083,6 +1083,60 @@ pc = Pipeline([("est", GradientBoostingRegressor(init=DummyRegressor(strategy="c
 a = assert_lot1_parity(pc, feats103, xg[:5])
 assert a["estimator"]["state"]["init"] == [5.0]
 
+# P1 review fix on #103: only provably constant inits are exported. For every
+# supported constant strategy the serialized prior must equal sklearn's own
+# _raw_predict_init on every probe row (constancy + value); stratified
+# DummyClassifier (random per-row one-hot predict_proba) and subclasses of
+# the Dummy types (arbitrary behavior under isinstance) are rejected.
+from sklearn.dummy import DummyClassifier
+
+
+class _SubDummyClassifier(DummyClassifier):
+    pass
+
+
+class _SubDummyRegressor(DummyRegressor):
+    pass
+
+
+xg_probe32 = xg[:5].astype(np.float32)
+for strat, kw in (("prior", {}), ("most_frequent", {}), ("constant", {"constant": 1}), ("uniform", {})):
+    m = Pipeline([("est", GradientBoostingClassifier(init=DummyClassifier(strategy=strat, random_state=0, **kw),
+                                                     n_estimators=3, max_depth=2, random_state=0))]).fit(xg, ygb)
+    a = assert_lot1_parity(m, feats103, xg[:5])
+    raw = m.steps[-1][1]._raw_predict_init(xg_probe32)
+    assert np.allclose(raw, raw[0]), f"binary strategy {strat} is not constant"
+    np.testing.assert_allclose(a["estimator"]["state"]["init"], raw[0], rtol=1e-12, atol=1e-12)
+for strat in ("prior", "most_frequent", "constant", "uniform"):
+    kw = {"constant": 2} if strat == "constant" else {}
+    m = Pipeline([("est", GradientBoostingClassifier(init=DummyClassifier(strategy=strat, random_state=0, **kw),
+                                                     n_estimators=3, max_depth=2, random_state=0))]).fit(xg, ygm)
+    a = assert_lot1_parity(m, feats103, xg[:5])
+    raw = m.steps[-1][1]._raw_predict_init(xg_probe32)
+    assert np.allclose(raw, raw[0]), f"multiclass strategy {strat} is not constant"
+    np.testing.assert_allclose(a["estimator"]["state"]["init"], raw[0], rtol=1e-12, atol=1e-12)
+for strat, kw in (("mean", {}), ("median", {}), ("quantile", {"quantile": 0.3}), ("constant", {"constant": 5.0})):
+    m = Pipeline([("est", GradientBoostingRegressor(init=DummyRegressor(strategy=strat, **kw),
+                                                     n_estimators=3, max_depth=2, random_state=0))]).fit(xg, yg)
+    a = assert_lot1_parity(m, feats103, xg[:5])
+    raw = m.steps[-1][1]._raw_predict_init(xg_probe32)
+    assert np.allclose(raw, raw[0]), f"regressor strategy {strat} is not constant"
+    np.testing.assert_allclose(a["estimator"]["state"]["init"], raw[0], rtol=1e-12, atol=1e-12)
+for bad in (DummyClassifier(strategy="stratified", random_state=0),
+            _SubDummyClassifier(strategy="prior")):
+    try:
+        export_artifact(Pipeline([("est", GradientBoostingClassifier(init=bad, n_estimators=2,
+                                                                    random_state=0))]).fit(xg, ygb), feats103)
+        raise AssertionError(f"non-constant or subclass classifier init exported: {type(bad).__name__} {getattr(bad, 'strategy', '')}")
+    except ValueError:
+        pass
+try:
+    export_artifact(Pipeline([("est", GradientBoostingRegressor(init=_SubDummyRegressor(strategy="mean"),
+                                                                n_estimators=2, random_state=0))]).fit(xg, yg), feats103)
+    raise AssertionError("subclass regressor init exported")
+except ValueError:
+    pass
+
 # Review regressions: output-name propagation across chained ColumnTransformers,
 # explicit passthrough branches, remainder complement and zero-width one-hot blocks.
 import pandas as pd

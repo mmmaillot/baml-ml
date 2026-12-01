@@ -72,10 +72,13 @@ from the same revision, so artifacts and binaries are regenerated together.
   constant raw prior, one regression tree per `stages` entry) and
   `GradientBoostingClassifier` (`gradient_boosting_classifier`, binary with 1
   tree per stage + stable sigmoid, multiclass with K trees per stage + stable
-  softmax; only `loss="squared_error"` / `loss="log_loss"`, constant
-  `DummyRegressor`/`DummyClassifier` or `"zero"` priors, finite positive
-  `learning_rate`, single-output; per-stage cumulative raw scores are captured
-  in `Full`). All classifiers
+  softmax; only `loss="squared_error"` / `loss="log_loss"`, provably constant
+  priors only — `"zero"`, an exact-type `DummyRegressor`, or an exact-type
+  `DummyClassifier` with a constant `predict_proba` strategy
+  (`prior`/`most_frequent`/`constant`/`uniform`; `stratified` and subclasses
+  are rejected, and the prior is cross-checked on two probe rows), finite
+  positive `learning_rate`, single-output; per-stage cumulative raw scores are
+  captured in `Full`). All classifiers
   (`LogisticRegression`, `DecisionTreeClassifier`, `RandomForestClassifier`,
   `ExtraTreesClassifier`) accept sorted unique `int[]` or `string[]` class
   labels; mixed-type, duplicate, unsorted, empty, boolean/float class arrays

@@ -90,8 +90,10 @@ categories, `transformer_weights`, nested column
 transformers, callable/regex column selectors, arbitrary
 `FunctionTransformer` branches, multi-output forests, multi-output regression trees/forests and non-finite
 regression leaf values, unsupported boosting losses (only `squared_error` /
-`log_loss`), custom non-constant `init` estimators (only constant
-`DummyRegressor`/`DummyClassifier`/`"zero"` priors), non-positive or
+`log_loss`), non-provably-constant `init` estimators (only `"zero"`, an
+exact-type `DummyRegressor`, or an exact-type `DummyClassifier` with a constant
+`predict_proba` strategy — `stratified` and subclasses rejected, prior
+cross-checked on two probe rows), non-positive or
 non-finite `learning_rate`, boosting stage trees whose dimensions or tree
 count disagree with the prior, and non-finite accumulated raw scores, mixed-type/boolean/float/unsorted/duplicate/empty class arrays (classifier `classes` are a homogeneous sorted-unique `int[]` or `string[]`),
 OvR/liblinear logistic, scalers on categorical input, nonpositive/non-finite

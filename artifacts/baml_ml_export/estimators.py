@@ -232,31 +232,54 @@ def _export_extra_trees_regressor(model, n):
     return _export_forest_regressor(model, n, ExtraTreeRegressor)
 
 
+# Provably constant init strategies. sklearn 1.8.0 _init_raw_predictions uses
+# init.predict_proba for log_loss and init.predict for squared_error.
+# DummyClassifier(strategy="stratified") draws a random one-hot per row, so
+# only the strategies whose predict_proba is identical on every row are
+# provably constant. Exact types only: isinstance would admit subclasses with
+# arbitrary behavior.
+_GB_CONSTANT_CLASSIFIER_STRATEGIES = ("prior", "most_frequent", "constant", "uniform")
+_GB_CONSTANT_REGRESSOR_STRATEGIES = ("mean", "median", "quantile", "constant")
+
+
 def _gb_raw_init(model, n, raw_width):
     """Constant raw prior, exactly as sklearn 1.8.0 _init_raw_predictions:
     identity link for the regressor prior, logit of the positive-class
-    probability for binary log_loss, centered log-priors for multiclass."""
+    probability for binary log_loss, centered log-priors for multiclass.
+    Only provably constant inits are accepted: init="zero", an exact-type
+    DummyRegressor, or an exact-type DummyClassifier with a constant
+    predict_proba strategy; the prior is cross-checked on two probe rows."""
     if isinstance(model.init_, str):
         if model.init_ != "zero":
             raise ValueError("unsupported init")
         return [0.0] * raw_width
     x0 = np.zeros((1, n), dtype=np.float32)
+    x1 = np.full((1, n), 1.5, dtype=np.float32)
     if isinstance(model, GradientBoostingClassifier):
-        if not isinstance(model.init_, DummyClassifier):
-            raise ValueError("only constant DummyClassifier/'zero' priors are supported as init")
-        p = np.asarray(model.init_.predict_proba(x0)[0], dtype=np.float64)
-        eps = np.finfo(np.float64).eps
-        p = np.clip(p, eps, 1.0 - eps)
+        init = model.init_
+        if type(init) is not DummyClassifier:
+            raise ValueError("only exact-type constant DummyClassifier/'zero' priors are supported as init")
+        if getattr(init, "strategy", None) not in _GB_CONSTANT_CLASSIFIER_STRATEGIES:
+            raise ValueError(f"non-constant DummyClassifier strategy {init.strategy!r} is not supported as init")
+        p0 = np.asarray(init.predict_proba(x0), dtype=np.float64)
+        p1 = np.asarray(init.predict_proba(x1), dtype=np.float64)
+        if p0.shape != p1.shape or p0.shape != (1, len(init.classes_)) or not np.array_equal(p0, p1):
+            raise ValueError("init prior is not constant across rows")
+        p = np.clip(p0[0], np.finfo(np.float64).eps, 1.0 - np.finfo(np.float64).eps)
         if raw_width == 1:
             return [float(np.log(p[1] / (1.0 - p[1])))]
         lp = np.log(p)
         return [float(v) for v in (lp - lp.mean())]
-    if not isinstance(model.init_, DummyRegressor):
-        raise ValueError("only constant DummyRegressor/'zero' priors are supported as init")
-    c = np.asarray(model.init_.predict(x0), dtype=np.float64).ravel()
-    if c.shape != (1,) or not np.isfinite(c[0]):
-        raise ValueError("non-finite or non-scalar init prior")
-    return [float(c[0])]
+    init = model.init_
+    if type(init) is not DummyRegressor:
+        raise ValueError("only exact-type constant DummyRegressor/'zero' priors are supported as init")
+    if getattr(init, "strategy", None) not in _GB_CONSTANT_REGRESSOR_STRATEGIES:
+        raise ValueError(f"unsupported DummyRegressor strategy {init.strategy!r} as init")
+    c0 = np.asarray(init.predict(x0), dtype=np.float64).ravel()
+    c1 = np.asarray(init.predict(x1), dtype=np.float64).ravel()
+    if c0.shape != (1,) or not np.array_equal(c0, c1) or not np.isfinite(c0[0]):
+        raise ValueError("non-constant or non-finite init prior")
+    return [float(c0[0])]
 
 
 def _gb_stage_trees(model, n, raw_width):
