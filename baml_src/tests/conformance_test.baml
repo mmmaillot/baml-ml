@@ -149,6 +149,20 @@ test "conformance_regression_tree_non_finite_leaf_rejected_in_memory" {
   assert.is_true(Contains(PipelineArtifactError(b), "forest: tree 0: tree: malformed leaf"))
 }
 
+test "conformance_boosting_non_finite_prior_rejected_in_memory" {
+  // JSON has no non-finite float form, so the prior mutation is applied to the
+  // decoded fixture directly.
+  let a = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/v3/v3-gb-multiclass.json"));
+  assert.equal(PipelineArtifactError(a), "");
+  let st = a.estimator.state;
+  if (st is GBClassifierWireState) { st.init[0] = float.inf(); }
+  assert.equal(PipelineArtifactError(a), "boosting: non-finite prior")
+  let b = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/v3/v3-gb-regressor.json"));
+  let bs = b.estimator.state;
+  if (bs is GBRegressorWireState) { bs.init[0] = float.nan(); }
+  assert.equal(PipelineArtifactError(b), "boosting: invalid dimensions")
+}
+
 test "conformance_kind_state_mismatch_rejected_in_memory" {
   let v3 = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/synthetic.json")));
   v3.steps[0].kind = "one_hot_encoder"; // payload is a column transformer

@@ -71,6 +71,8 @@ CONTRACT_SPANS = [
     "ObservedForestTraversal",
     "ObservedTreeRegression",
     "ObservedForestRegression",
+    "ObservedGradientBoostingRegression",
+    "ObservedGradientBoostingClassification",
     "RunAdaptive",
     "RunAdaptiveCells",
     "RunSelectiveModel",

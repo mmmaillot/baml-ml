@@ -31,7 +31,7 @@ from sklearn.feature_selection import VarianceThreshold, SelectKBest, f_classif
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor, ExtraTreesRegressor
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor, ExtraTreesRegressor, GradientBoostingClassifier, GradientBoostingRegressor
 
 assert sklearn.__version__ == "1.8.0", sklearn.__version__
 
@@ -584,6 +584,23 @@ def build_fixtures():
     et_reg = make_pipeline(SimpleImputer(strategy="mean"),
                            ExtraTreesRegressor(n_estimators=6, max_depth=4, random_state=0)).fit(xd2, yd2)
     fixtures["v3-extratrees-regressor"] = (et_reg, DIABETES_FEATURES, None, diab_rows)
+
+    # #103: gradient boosting — regressor on diabetes, binary and multiclass
+    # classifiers on iris (constant prior init, stage trees reuse the
+    # regression-tree core).
+    gb_reg = make_pipeline(SimpleImputer(strategy="mean"), StandardScaler(),
+                           GradientBoostingRegressor(n_estimators=6, max_depth=2, learning_rate=0.1,
+                                                     random_state=42)).fit(xd2, yd2)
+    fixtures["v3-gb-regressor"] = (gb_reg, DIABETES_FEATURES, None, diab_rows)
+    mask2 = yi < 2
+    gb_bin = make_pipeline(SimpleImputer(), StandardScaler(),
+                           GradientBoostingClassifier(n_estimators=6, max_depth=2, learning_rate=0.1,
+                                                      random_state=42)).fit(xi[mask2], yi[mask2])
+    fixtures["v3-gb-binary"] = (gb_bin, IRIS_FEATURES, None, iris_rows)
+    gb_multi = make_pipeline(SimpleImputer(), StandardScaler(),
+                             GradientBoostingClassifier(n_estimators=5, max_depth=2, learning_rate=0.1,
+                                                        random_state=42)).fit(xi, yi)
+    fixtures["v3-gb-multiclass"] = (gb_multi, IRIS_FEATURES, None, iris_rows)
     return fixtures
 
 

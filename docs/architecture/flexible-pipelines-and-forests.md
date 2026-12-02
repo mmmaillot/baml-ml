@@ -29,7 +29,7 @@ steps: [                           // 0..N typed operator steps, ordered
   { kind: "column_transformer", n_features_in, n_features_out,
     state: { branches: [{ name, columns, mode, steps: [AtomicStep] }], remainder, remainder_columns } }
 ]
-estimator: { kind, n_features_in, state }   // state: LinearState | LogisticState | TreeState | ForestState | TreeRegressorWireState | ForestRegressorWireState
+estimator: { kind, n_features_in, state }   // state: LinearState | LogisticState | TreeState | ForestState | TreeRegressorWireState | ForestRegressorWireState | GBRegressorWireState | GBClassifierWireState
 ```
 
 Branch `steps` are atomic (`AtomicStep`: imputer/scalers/one-hot/ordinal/selector only), so a
@@ -38,7 +38,8 @@ validation.
 
 - Estimator kinds: `linear`, `logistic_binary`, `logistic_multinomial`,
   `decision_tree_classifier`, `random_forest_classifier`,
-  `decision_tree_regressor`, `random_forest_regressor`.
+  `decision_tree_regressor`, `random_forest_regressor`,
+  `gradient_boosting_regressor`, `gradient_boosting_classifier`.
 - Heterogeneous batch rows are `(float | string | null)[][]`, decoded into a
   unified cell matrix and validated per column kind at request time
   (`InferenceFailure { stage: "input_validation" }` on type mismatch,
@@ -67,6 +68,14 @@ validation.
   (forest), bit-exact against sklearn 1.8.0 `n_jobs=1`; `predict-proba` is
   rejected on regression kinds. Per-row leaf IDs and per-tree leaf values
   are captured in `Full` for lot 3.
+- Gradient boosting (`gradient_boosting_regressor`,
+  `gradient_boosting_classifier`): raw score = constant prior `init` +
+  `learning_rate` * sum of per-stage regression-tree leaf values, accumulated
+  sequentially in stage order on binary32-rounded rows (sklearn 1.8.0
+  `predict_stages`); binary classification applies a stable sigmoid
+  (`[0, z]` softmax, label = `classes[1]` iff raw > 0), multiclass a stable
+  softmax over the K per-class raw scores. `Full` captures per-row cumulative
+  raw scores after each stage in a single batch span — no per-stage spans.
 
 ## Strict rejection over approximation
 
@@ -80,7 +89,13 @@ non-finite ordinal `encoded_missing_value`, empty/duplicate/non-integral ordinal
 categories, `transformer_weights`, nested column
 transformers, callable/regex column selectors, arbitrary
 `FunctionTransformer` branches, multi-output forests, multi-output regression trees/forests and non-finite
-regression leaf values, mixed-type/boolean/float/unsorted/duplicate/empty class arrays (classifier `classes` are a homogeneous sorted-unique `int[]` or `string[]`),
+regression leaf values, unsupported boosting losses (only `squared_error` /
+`log_loss`), non-provably-constant `init` estimators (only `"zero"`, an
+exact-type `DummyRegressor`, or an exact-type `DummyClassifier` with a constant
+`predict_proba` strategy — `stratified` and subclasses rejected, prior
+cross-checked on two probe rows), non-positive or
+non-finite `learning_rate`, boosting stage trees whose dimensions or tree
+count disagree with the prior, and non-finite accumulated raw scores, mixed-type/boolean/float/unsorted/duplicate/empty class arrays (classifier `classes` are a homogeneous sorted-unique `int[]` or `string[]`),
 OvR/liblinear logistic, scalers on categorical input, nonpositive/non-finite
 affine scales, invalid `feature_range`/clip bounds, selector indices that are
 empty/unsorted/out-of-bounds, and any dimension-chain mismatch. `StandardScaler`
@@ -112,7 +127,9 @@ Terminal estimators reuse `ObservedLinear`, `ObservedDecisionScores` /
 `ObservedSoftmax` / `ObservedLabels`, `ObservedTreeTraversal` and the single
 batch span `ObservedForestTraversal`; regression trees/forests use
 `ObservedTreeRegression` / `ObservedForestRegression` (per-row leaf IDs, and
-per-tree leaf values for forests, in `Full`). All modes (`Timing`, `Semantic`, `Full`,
+per-tree leaf values for forests, in `Full`); gradient boosting uses
+`ObservedGradientBoostingRegression` / `ObservedGradientBoostingClassification`
+(per-row per-stage cumulative raw scores in `Full`). All modes (`Timing`, `Semantic`, `Full`,
 `Adaptive`, `BAML_TELEMETRY=off`) and same-family `shadow` (matching
 `estimator_kind`, ordered `features`, ordered `classes`; the artifact itself is
 versionless) are supported. `Adaptive` fires `missing_input` on null

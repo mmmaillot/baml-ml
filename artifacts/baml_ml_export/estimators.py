@@ -13,7 +13,15 @@ from sklearn.linear_model import (
 )
 from sklearn.svm import LinearSVR
 from sklearn.tree import DecisionTreeClassifier, ExtraTreeClassifier, DecisionTreeRegressor, ExtraTreeRegressor
-from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier, ExtraTreesRegressor, RandomForestRegressor
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    RandomForestClassifier,
+    ExtraTreesRegressor,
+    RandomForestRegressor,
+    GradientBoostingClassifier,
+    GradientBoostingRegressor,
+)
+from sklearn.dummy import DummyClassifier, DummyRegressor
 
 from .common import _finite
 
@@ -224,6 +232,110 @@ def _export_extra_trees_regressor(model, n):
     return _export_forest_regressor(model, n, ExtraTreeRegressor)
 
 
+# Provably constant init strategies. sklearn 1.8.0 _init_raw_predictions uses
+# init.predict_proba for log_loss and init.predict for squared_error.
+# DummyClassifier(strategy="stratified") draws a random one-hot per row, so
+# only the strategies whose predict_proba is identical on every row are
+# provably constant. Exact types only: isinstance would admit subclasses with
+# arbitrary behavior.
+_GB_CONSTANT_CLASSIFIER_STRATEGIES = ("prior", "most_frequent", "constant", "uniform")
+_GB_CONSTANT_REGRESSOR_STRATEGIES = ("mean", "median", "quantile", "constant")
+
+
+def _gb_raw_init(model, n, raw_width):
+    """Constant raw prior, exactly as sklearn 1.8.0 _init_raw_predictions:
+    identity link for the regressor prior, logit of the positive-class
+    probability for binary log_loss, centered log-priors for multiclass.
+    Only provably constant inits are accepted: init="zero", an exact-type
+    DummyRegressor, or an exact-type DummyClassifier with a constant
+    predict_proba strategy; the prior is cross-checked on two probe rows."""
+    if isinstance(model.init_, str):
+        if model.init_ != "zero":
+            raise ValueError("unsupported init")
+        return [0.0] * raw_width
+    x0 = np.zeros((1, n), dtype=np.float32)
+    x1 = np.full((1, n), 1.5, dtype=np.float32)
+    if isinstance(model, GradientBoostingClassifier):
+        init = model.init_
+        if type(init) is not DummyClassifier:
+            raise ValueError("only exact-type constant DummyClassifier/'zero' priors are supported as init")
+        if getattr(init, "strategy", None) not in _GB_CONSTANT_CLASSIFIER_STRATEGIES:
+            raise ValueError(f"non-constant DummyClassifier strategy {init.strategy!r} is not supported as init")
+        p0 = np.asarray(init.predict_proba(x0), dtype=np.float64)
+        p1 = np.asarray(init.predict_proba(x1), dtype=np.float64)
+        if p0.shape != p1.shape or p0.shape != (1, len(init.classes_)) or not np.array_equal(p0, p1):
+            raise ValueError("init prior is not constant across rows")
+        p = np.clip(p0[0], np.finfo(np.float64).eps, 1.0 - np.finfo(np.float64).eps)
+        if raw_width == 1:
+            return [float(np.log(p[1] / (1.0 - p[1])))]
+        lp = np.log(p)
+        return [float(v) for v in (lp - lp.mean())]
+    init = model.init_
+    if type(init) is not DummyRegressor:
+        raise ValueError("only exact-type constant DummyRegressor/'zero' priors are supported as init")
+    if getattr(init, "strategy", None) not in _GB_CONSTANT_REGRESSOR_STRATEGIES:
+        raise ValueError(f"unsupported DummyRegressor strategy {init.strategy!r} as init")
+    c0 = np.asarray(init.predict(x0), dtype=np.float64).ravel()
+    c1 = np.asarray(init.predict(x1), dtype=np.float64).ravel()
+    if c0.shape != (1,) or not np.array_equal(c0, c1) or not np.isfinite(c0[0]):
+        raise ValueError("non-constant or non-finite init prior")
+    return [float(c0[0])]
+
+
+def _gb_stage_trees(model, n, raw_width):
+    stages = model.estimators_
+    if stages.ndim != 2 or stages.shape[0] < 1 or stages.shape[1] != raw_width:
+        raise ValueError("unsupported boosting stage layout")
+    out = []
+    for s in range(stages.shape[0]):
+        stage = []
+        for j in range(raw_width):
+            est = stages[s, j]
+            if type(est) is not DecisionTreeRegressor or est.n_features_in_ != n or est.tree_.n_features != n:
+                raise ValueError("unsupported boosting stage estimator")
+            stage.append(dict(n_features=n, nodes=_tree_reg_nodes(est.tree_)))
+        out.append(stage)
+    return out
+
+
+def _gb_learning_rate(model):
+    lr = float(model.learning_rate)
+    if not np.isfinite(lr) or lr <= 0.0:
+        raise ValueError("invalid learning_rate")
+    return lr
+
+
+def _export_gradient_boosting_regressor(model, n):
+    if model.loss != "squared_error":
+        raise ValueError("only loss='squared_error' is supported")
+    stages = _gb_stage_trees(model, n, 1)
+    return dict(
+        kind="gradient_boosting_regressor",
+        n_features_in=n,
+        state=dict(
+            init=_gb_raw_init(model, n, 1),
+            learning_rate=_gb_learning_rate(model),
+            stages=[stage[0] for stage in stages],
+        ),
+    )
+
+
+def _export_gradient_boosting_classifier(model, n):
+    if model.loss != "log_loss":
+        raise ValueError("only loss='log_loss' is supported")
+    raw_width = 1 if model.n_classes_ == 2 else model.n_classes_
+    return dict(
+        kind="gradient_boosting_classifier",
+        n_features_in=n,
+        state=dict(
+            init=_gb_raw_init(model, n, raw_width),
+            learning_rate=_gb_learning_rate(model),
+            classes=_classes(model),
+            stages=_gb_stage_trees(model, n, raw_width),
+        ),
+    )
+
+
 # Explicit terminal-estimator dispatch registry: type -> exporter.
 ESTIMATOR_EXPORTERS = {
     LinearRegression: _export_linear,
@@ -241,6 +353,8 @@ ESTIMATOR_EXPORTERS = {
     DecisionTreeRegressor: _export_tree_regressor,
     RandomForestRegressor: _export_random_forest_regressor,
     ExtraTreesRegressor: _export_extra_trees_regressor,
+    GradientBoostingRegressor: _export_gradient_boosting_regressor,
+    GradientBoostingClassifier: _export_gradient_boosting_classifier,
 }
 
 

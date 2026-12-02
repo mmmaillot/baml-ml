@@ -18,6 +18,14 @@
       "file": "../fixtures/v3/v3-forest-regressor.json"
     },
     {
+      "id": "gb-regressor",
+      "file": "../fixtures/v3/v3-gb-regressor.json"
+    },
+    {
+      "id": "gb-multiclass",
+      "file": "../fixtures/v3/v3-gb-multiclass.json"
+    },
+    {
       "id": "synthetic",
       "file": "bases/synthetic.json"
     }
@@ -361,6 +369,81 @@
     {
       "id": "forest-reg-kind-state-mismatch",
       "file": "mutations/forest-reg-kind-state-mismatch.json",
+      "expect_error_contains": "artifact: estimator kind/state mismatch"
+    },
+    {
+      "id": "gb-reg-missing-init",
+      "file": "mutations/gb-reg-missing-init.json",
+      "expect_error_contains": "artifact: missing field 'init' in boosting regressor state"
+    },
+    {
+      "id": "gb-reg-unexpected-field",
+      "file": "mutations/gb-reg-unexpected-field.json",
+      "expect_error_contains": "artifact: unexpected field 'bogus' in boosting regressor state"
+    },
+    {
+      "id": "gb-reg-lr-zero",
+      "file": "mutations/gb-reg-lr-zero.json",
+      "expect_error_contains": "boosting: invalid dimensions"
+    },
+    {
+      "id": "gb-reg-init-width",
+      "file": "mutations/gb-reg-init-width.json",
+      "expect_error_contains": "boosting: invalid dimensions"
+    },
+    {
+      "id": "gb-reg-stages-empty",
+      "file": "mutations/gb-reg-stages-empty.json",
+      "expect_error_contains": "boosting: invalid dimensions"
+    },
+    {
+      "id": "gb-reg-stage-tree-unexpected-field",
+      "file": "mutations/gb-reg-stage-tree-unexpected-field.json",
+      "expect_error_contains": "artifact: unexpected field 'bogus' in boosting stage tree"
+    },
+    {
+      "id": "gb-reg-stage-missing-nodes",
+      "file": "mutations/gb-reg-stage-missing-nodes.json",
+      "expect_error_contains": "artifact: missing field 'nodes' in boosting stage tree"
+    },
+    {
+      "id": "gb-reg-leaf-probabilities",
+      "file": "mutations/gb-reg-leaf-probabilities.json",
+      "expect_error_contains": "artifact: unexpected field 'probabilities' in tree node"
+    },
+    {
+      "id": "gb-reg-stage-dim-mismatch",
+      "file": "mutations/gb-reg-stage-dim-mismatch.json",
+      "expect_error_contains": "boosting: stage 0 dimensions differ"
+    },
+    {
+      "id": "gb-reg-kind-state-mismatch",
+      "file": "mutations/gb-reg-kind-state-mismatch.json",
+      "expect_error_contains": "artifact: estimator kind/state mismatch"
+    },
+    {
+      "id": "gb-cls-missing-classes",
+      "file": "mutations/gb-cls-missing-classes.json",
+      "expect_error_contains": "artifact: estimator kind/state mismatch"
+    },
+    {
+      "id": "gb-cls-stage-not-array",
+      "file": "mutations/gb-cls-stage-not-array.json",
+      "expect_error_contains": "artifact: boosting stage must be an array of trees"
+    },
+    {
+      "id": "gb-cls-stage-tree-count",
+      "file": "mutations/gb-cls-stage-tree-count.json",
+      "expect_error_contains": "boosting: stage 0 tree count differs from the prior width"
+    },
+    {
+      "id": "gb-cls-init-width",
+      "file": "mutations/gb-cls-init-width.json",
+      "expect_error_contains": "boosting: invalid dimensions"
+    },
+    {
+      "id": "gb-cls-kind-state-mismatch",
+      "file": "mutations/gb-cls-kind-state-mismatch.json",
       "expect_error_contains": "artifact: estimator kind/state mismatch"
     }
   ]

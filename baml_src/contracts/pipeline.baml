@@ -173,6 +173,7 @@ function InitialPipelineBatch(cells: Cell[][], kinds: ColumnKind[]) -> TabularBa
 
 function IsClassifierKind(kind: string) -> bool {
   kind != "linear" && kind != "decision_tree_regressor" && kind != "random_forest_regressor"
+    && kind != "gradient_boosting_regressor"
 }
 
 
@@ -181,6 +182,7 @@ function EstimatorClasses(e: PipelineEstimator) -> ClassList {
   if (st is LogisticState) { return st.classes; }
   if (st is TreeState) { return st.classes; }
   if (st is ForestState) { return st.classes; }
+  if (st is GBClassifierWireState) { return st.classes; }
   let empty: int[] = [];
   empty
 }

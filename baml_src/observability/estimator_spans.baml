@@ -63,6 +63,22 @@ function ObservedForestRegression(x: float[][], state: TracePrivate<ForestRegres
 }
 
 
+// Single batch spans for gradient boosting: one span for the whole ensemble,
+// never one per stage or per tree. Full mode additionally captures the
+// per-row cumulative raw score after each stage.
+
+// @contract(btel-v1)
+function ObservedGradientBoostingRegression(x: float[][], state: TracePrivate<GBRegressorState>, capture_stages: bool) -> GBRegressorBatchResult throws InferenceFailure {
+  GBRegressorPredictCore(x, state.value, capture_stages, $trace = trace.timing())
+}
+
+
+// @contract(btel-v1)
+function ObservedGradientBoostingClassification(x: float[][], state: TracePrivate<GBClassifierState>, capture_stages: bool) -> GBClassifierBatchResult throws InferenceFailure {
+  GBClassifierPredictCore(x, state.value, capture_stages, $trace = trace.timing())
+}
+
+
 function ClassLabels(scores: float[][], classes: ClassList) -> ClassList {
   let best: int[] = [];
   for (let i = 0; i < scores.length(); i += 1) {
@@ -139,6 +155,17 @@ function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation
     }
     let r = ObservedForestRegression(x, TracePrivate<ForestRegressorState> { value: ForestRegressorState { n_features: e.n_features_in, trees: st.trees } }, full, $trace = opts);
     return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] };
+  }
+  if (st is GBRegressorWireState) {
+    if (operation == Operation.PredictProba) {
+      throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
+    }
+    let r = ObservedGradientBoostingRegression(x, TracePrivate<GBRegressorState> { value: GBRegressorState { n_features: e.n_features_in, init: st.init, learning_rate: st.learning_rate, stages: st.stages } }, full, $trace = opts);
+    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] };
+  }
+  if (st is GBClassifierWireState) {
+    let r = ObservedGradientBoostingClassification(x, TracePrivate<GBClassifierState> { value: GBClassifierState { n_features: e.n_features_in, init: st.init, learning_rate: st.learning_rate, classes: st.classes, stages: st.stages } }, full, $trace = opts);
+    return PipelineRun { values: [], labels: r.labels, probs: r.probs };
   }
   throw InferenceFailure { stage: "prediction", message: "artifact: unsupported estimator" };
 }

@@ -39,6 +39,41 @@ function EstimatorOf(kind: string) -> PipelineEstimator {
             },
         };
     }
+    if (kind == "gradient_boosting_regressor") {
+        return PipelineEstimator {
+            kind: "gradient_boosting_regressor",
+            n_features_in: 1,
+            state: GBRegressorWireState {
+                init: [0.0],
+                learning_rate: 1.0,
+                stages: [
+                    TreeRegressorState { n_features: 1, nodes: [
+                        TreeRegressorNode { left: 1, right: 2, feature: 0, threshold: 0.0, value: 0.0 },
+                        TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 1.0 },
+                        TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 3.0 },
+                    ] },
+                ],
+            },
+        };
+    }
+    if (kind == "gradient_boosting_classifier") {
+        return PipelineEstimator {
+            kind: "gradient_boosting_classifier",
+            n_features_in: 1,
+            state: GBClassifierWireState {
+                init: [0.0],
+                learning_rate: 1.0,
+                classes: [0, 1],
+                stages: [
+                    [TreeRegressorState { n_features: 1, nodes: [
+                        TreeRegressorNode { left: 1, right: 2, feature: 0, threshold: 0.0, value: 0.0 },
+                        TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 0.2 },
+                        TreeRegressorNode { left: -1, right: -1, feature: -2, threshold: -2.0, value: 0.8 },
+                    ] }],
+                ],
+            },
+        };
+    }
     if (kind == "random_forest_regressor") {
         return PipelineEstimator {
             kind: "random_forest_regressor",
@@ -113,6 +148,10 @@ function ChallengerFixture(kind: string) -> FittedPipelineArtifact {
         est.nodes[0].threshold = 1.0;
     } else if (est is ForestRegressorWireState) {
         est.trees[0].nodes[2].value = 100.0;
+    } else if (est is GBRegressorWireState) {
+        est.stages[0].nodes[2].value = 100.0;
+    } else if (est is GBClassifierWireState) {
+        est.stages[0][0].nodes[2].value = -5.0;
     }
     a
 }
@@ -201,6 +240,8 @@ test "shadow_linear_binary_multinomial_and_tree_preserve_champion" {
         "decision_tree_classifier",
         "decision_tree_regressor",
         "random_forest_regressor",
+        "gradient_boosting_regressor",
+        "gradient_boosting_classifier",
     ];
     let healthy = `{"features":["x"],"rows":[[1],[1.5]]}`;
     let mixed = `{"features":["x"],"rows":[[null],[5],[1]]}`;
@@ -289,7 +330,7 @@ test "shadow_strict_model_input_and_operation_compatibility" {
         assert.equal(output, null)
     }
     // Regression kinds are predict-only: predict-proba is rejected on them.
-    for (let reg_kind in ["decision_tree_regressor", "random_forest_regressor"]) {
+    for (let reg_kind in ["decision_tree_regressor", "random_forest_regressor", "gradient_boosting_regressor"]) {
         let reg = baml.json.stringify(ObservationFixture(reg_kind));
         let reg_input = `{"features":["x"],"rows":[[1]]}`;
         for (let op in ["predict-proba", "fit"]) {

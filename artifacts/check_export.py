@@ -319,6 +319,34 @@ def _eval_forest_reg_state(state, xt):
     return acc / len(state["trees"])
 
 
+def _eval_gb_reg_state(state, xt):
+    xt32 = xt.astype(np.float32)
+    out = np.full(len(xt32), state["init"][0], dtype=np.float64)
+    for stage in state["stages"]:
+        for r in range(len(xt32)):
+            out[r] = out[r] + state["learning_rate"] * _eval_tree_reg_nodes(stage["nodes"], xt32[r])
+    return out
+
+
+def _eval_gb_cls_state(state, xt):
+    xt32 = xt.astype(np.float32)
+    w = len(state["init"])
+    raw = np.tile(np.asarray(state["init"], dtype=np.float64), (len(xt32), 1))
+    for stage in state["stages"]:
+        for j, tree in enumerate(stage):
+            for r in range(len(xt32)):
+                raw[r, j] = raw[r, j] + state["learning_rate"] * _eval_tree_reg_nodes(tree["nodes"], xt32[r])
+    if w == 1:
+        sig = 1.0 / (1.0 + np.exp(-raw[:, 0]))
+        probs = np.column_stack([1.0 - sig, sig])
+        labels = [state["classes"][1] if z > 0 else state["classes"][0] for z in raw[:, 0]]
+    else:
+        e = np.exp(raw - raw.max(axis=1, keepdims=True))
+        probs = e / e.sum(axis=1, keepdims=True)
+        labels = [state["classes"][int(np.argmax(row))] for row in raw]
+    return labels, probs
+
+
 def assert_lot1_parity(pipeline, feats, x, kinds=None):
     a = export_artifact(pipeline, feats, kinds)
     est = a["estimator"]
@@ -332,6 +360,13 @@ def assert_lot1_parity(pipeline, feats, x, kinds=None):
     elif est["kind"] == "random_forest_regressor":
         np.testing.assert_allclose(_eval_forest_reg_state(est["state"], xt),
                                    pipeline.predict(x), rtol=1e-5, atol=1e-7)
+    elif est["kind"] == "gradient_boosting_regressor":
+        np.testing.assert_allclose(_eval_gb_reg_state(est["state"], xt),
+                                   pipeline.predict(x), rtol=1e-5, atol=1e-7)
+    elif est["kind"] == "gradient_boosting_classifier":
+        labels, probs = _eval_gb_cls_state(est["state"], xt)
+        np.testing.assert_allclose(probs, pipeline.predict_proba(x), rtol=1e-5, atol=1e-7)
+        assert labels == _pred_labels(pipeline, x)
     elif est["kind"] in ("logistic_binary", "logistic_multinomial"):
         labels, probs = _eval_logistic_state(est["state"], xt, est["kind"])
         assert labels == _pred_labels(pipeline, x)
@@ -964,6 +999,143 @@ assert_lot1_parity(bare_tree, feats102, boundary)
 huge = Pipeline([("est", DecisionTreeRegressor(random_state=0))]).fit(xr, yr)
 a = export_artifact(huge, feats102)
 assert a["estimator"]["kind"] == "decision_tree_regressor"
+
+# #103: gradient boosting. Parity for the regressor and the binary/multiclass
+# classifiers (default constant prior and init="zero"), the exported raw prior
+# against sklearn's own _raw_predict_init, binary32 boundary rows on a bare
+# estimator, and rejection of unsupported losses, custom non-constant init
+# and non-positive learning rates.
+from sklearn.ensemble import GradientBoostingClassifier, GradientBoostingRegressor
+rng103 = np.random.default_rng(7)
+xg = rng103.normal(size=(70, 4)) * np.array([1.0, 50.0, 0.02, 3.0]) + np.array([0.0, 10.0, 1.0, -2.0])
+yg = xg @ np.array([1.5, 0.1, -20.0, 2.0]) + 3.0 + rng103.normal(scale=0.2, size=70)
+ygb = (yg > np.quantile(yg, 0.7)).astype(int)
+ygm = np.clip(((yg - yg.min()) / (yg.max() - yg.min()) * 2.999), 0, 2).astype(int)
+xg_miss = xg[:6].copy()
+xg_miss[0, 1] = np.nan
+feats103 = ["g0", "g1", "g2", "g3"]
+xg32_1 = xg[:1].astype(np.float32)
+gb_reg = make_pipeline(SimpleImputer(), StandardScaler(),
+                       GradientBoostingRegressor(n_estimators=7, max_depth=3, learning_rate=0.1,
+                                                 random_state=42)).fit(xg, yg)
+a = assert_lot1_parity(gb_reg, feats103, xg_miss)
+assert a["estimator"]["kind"] == "gradient_boosting_regressor"
+assert list(a["estimator"]["state"].keys()) == ["init", "learning_rate", "stages"]
+np.testing.assert_allclose(a["estimator"]["state"]["init"],
+                           gb_reg.steps[-1][1]._raw_predict_init(xg32_1).ravel(), rtol=1e-12, atol=1e-12)
+gb_reg0 = Pipeline([("est", GradientBoostingRegressor(n_estimators=4, max_depth=2, init="zero",
+                                                       random_state=0))]).fit(xg, yg)
+a = assert_lot1_parity(gb_reg0, feats103, xg[:5])
+assert a["estimator"]["state"]["init"] == [0.0]
+gb_bin = make_pipeline(SimpleImputer(), StandardScaler(),
+                       GradientBoostingClassifier(n_estimators=7, max_depth=3, learning_rate=0.1,
+                                                  random_state=42)).fit(xg, ygb)
+a = assert_lot1_parity(gb_bin, feats103, xg_miss)
+assert a["estimator"]["kind"] == "gradient_boosting_classifier"
+assert list(a["estimator"]["state"].keys()) == ["init", "learning_rate", "classes", "stages"]
+assert len(a["estimator"]["state"]["init"]) == 1 and len(a["estimator"]["state"]["stages"][0]) == 1
+np.testing.assert_allclose(a["estimator"]["state"]["init"],
+                           gb_bin.steps[-1][1]._raw_predict_init(xg32_1).ravel(), rtol=1e-12, atol=1e-12)
+gb_mc = make_pipeline(SimpleImputer(), StandardScaler(),
+                      GradientBoostingClassifier(n_estimators=5, max_depth=2, learning_rate=0.1,
+                                                 random_state=42)).fit(xg, ygm)
+a = assert_lot1_parity(gb_mc, feats103, xg_miss)
+assert len(a["estimator"]["state"]["init"]) == 3 and len(a["estimator"]["state"]["stages"][0]) == 3
+np.testing.assert_allclose(a["estimator"]["state"]["init"],
+                           gb_mc.steps[-1][1]._raw_predict_init(xg32_1).ravel(), rtol=1e-12, atol=1e-12)
+# binary32 boundary rows on a bare regressor (exact threshold goes left).
+bare_gb = Pipeline([("est", GradientBoostingRegressor(n_estimators=3, max_depth=2, random_state=0))]).fit(xg, yg)
+a = assert_lot1_parity(bare_gb, feats103, xg[:5])
+t32 = np.float32(a["estimator"]["state"]["stages"][0]["nodes"][0]["threshold"])
+boundary = np.array([
+    [float(t32), 0.0, 0.0, 0.0],
+    [float(np.nextafter(t32, np.float32(np.inf))), 0.0, 0.0, 0.0],
+    [float(np.nextafter(t32, np.float32(-np.inf))), 0.0, 0.0, 0.0],
+], dtype=np.float64)
+assert_lot1_parity(bare_gb, feats103, boundary)
+# Rejections: unsupported losses, custom non-constant init, non-positive lr.
+from sklearn.dummy import DummyRegressor
+from sklearn.linear_model import LinearRegression as _LinReg
+for bad, yy in ((GradientBoostingRegressor(loss="absolute_error", random_state=0), yg),
+                (GradientBoostingRegressor(loss="huber", random_state=0), yg),
+                (GradientBoostingRegressor(loss="quantile", random_state=0), yg),
+                (GradientBoostingClassifier(loss="exponential", random_state=0), ygb)):
+    try:
+        export_artifact(Pipeline([("est", bad)]).fit(xg, yy), feats103)
+        raise AssertionError("unsupported boosting loss exported")
+    except ValueError:
+        pass
+try:
+    export_artifact(Pipeline([("est", GradientBoostingRegressor(init=_LinReg(), n_estimators=2, random_state=0))]).fit(xg, yg), feats103)
+    raise AssertionError("custom non-constant init exported")
+except ValueError:
+    pass
+p = Pipeline([("est", GradientBoostingRegressor(n_estimators=2, random_state=0))]).fit(xg, yg)
+p.steps[-1][1].learning_rate = 0.0
+try:
+    export_artifact(p, feats103)
+    raise AssertionError("non-positive learning_rate exported")
+except ValueError:
+    pass
+# Constant custom Dummy priors are exported with their fitted raw constant.
+pc = Pipeline([("est", GradientBoostingRegressor(init=DummyRegressor(strategy="constant", constant=5.0),
+                                                 n_estimators=2, random_state=0))]).fit(xg, yg)
+a = assert_lot1_parity(pc, feats103, xg[:5])
+assert a["estimator"]["state"]["init"] == [5.0]
+
+# P1 review fix on #103: only provably constant inits are exported. For every
+# supported constant strategy the serialized prior must equal sklearn's own
+# _raw_predict_init on every probe row (constancy + value); stratified
+# DummyClassifier (random per-row one-hot predict_proba) and subclasses of
+# the Dummy types (arbitrary behavior under isinstance) are rejected.
+from sklearn.dummy import DummyClassifier
+
+
+class _SubDummyClassifier(DummyClassifier):
+    pass
+
+
+class _SubDummyRegressor(DummyRegressor):
+    pass
+
+
+xg_probe32 = xg[:5].astype(np.float32)
+for strat, kw in (("prior", {}), ("most_frequent", {}), ("constant", {"constant": 1}), ("uniform", {})):
+    m = Pipeline([("est", GradientBoostingClassifier(init=DummyClassifier(strategy=strat, random_state=0, **kw),
+                                                     n_estimators=3, max_depth=2, random_state=0))]).fit(xg, ygb)
+    a = assert_lot1_parity(m, feats103, xg[:5])
+    raw = m.steps[-1][1]._raw_predict_init(xg_probe32)
+    assert np.allclose(raw, raw[0]), f"binary strategy {strat} is not constant"
+    np.testing.assert_allclose(a["estimator"]["state"]["init"], raw[0], rtol=1e-12, atol=1e-12)
+for strat in ("prior", "most_frequent", "constant", "uniform"):
+    kw = {"constant": 2} if strat == "constant" else {}
+    m = Pipeline([("est", GradientBoostingClassifier(init=DummyClassifier(strategy=strat, random_state=0, **kw),
+                                                     n_estimators=3, max_depth=2, random_state=0))]).fit(xg, ygm)
+    a = assert_lot1_parity(m, feats103, xg[:5])
+    raw = m.steps[-1][1]._raw_predict_init(xg_probe32)
+    assert np.allclose(raw, raw[0]), f"multiclass strategy {strat} is not constant"
+    np.testing.assert_allclose(a["estimator"]["state"]["init"], raw[0], rtol=1e-12, atol=1e-12)
+for strat, kw in (("mean", {}), ("median", {}), ("quantile", {"quantile": 0.3}), ("constant", {"constant": 5.0})):
+    m = Pipeline([("est", GradientBoostingRegressor(init=DummyRegressor(strategy=strat, **kw),
+                                                     n_estimators=3, max_depth=2, random_state=0))]).fit(xg, yg)
+    a = assert_lot1_parity(m, feats103, xg[:5])
+    raw = m.steps[-1][1]._raw_predict_init(xg_probe32)
+    assert np.allclose(raw, raw[0]), f"regressor strategy {strat} is not constant"
+    np.testing.assert_allclose(a["estimator"]["state"]["init"], raw[0], rtol=1e-12, atol=1e-12)
+for bad in (DummyClassifier(strategy="stratified", random_state=0),
+            _SubDummyClassifier(strategy="prior")):
+    try:
+        export_artifact(Pipeline([("est", GradientBoostingClassifier(init=bad, n_estimators=2,
+                                                                    random_state=0))]).fit(xg, ygb), feats103)
+        raise AssertionError(f"non-constant or subclass classifier init exported: {type(bad).__name__} {getattr(bad, 'strategy', '')}")
+    except ValueError:
+        pass
+try:
+    export_artifact(Pipeline([("est", GradientBoostingRegressor(init=_SubDummyRegressor(strategy="mean"),
+                                                                n_estimators=2, random_state=0))]).fit(xg, yg), feats103)
+    raise AssertionError("subclass regressor init exported")
+except ValueError:
+    pass
 
 # Review regressions: output-name propagation across chained ColumnTransformers,
 # explicit passthrough branches, remainder complement and zero-width one-hot blocks.

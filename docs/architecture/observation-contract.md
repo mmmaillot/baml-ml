@@ -67,6 +67,8 @@ model_id is the artifact identity supplied by its exporter, not authentication.
 | ObservedColumnTransformerBranch | Branch sub-batch, redacted branch state | Branch output batch; baml_ml.branch_name |
 | ObservedForestTraversal | Preprocessed rows | Averaged probabilities, labels and per-row leaf IDs per tree |
 | ObservedForestRegression | Preprocessed rows | Averaged regression values, per-row leaf IDs and per-tree leaf values |
+| ObservedGradientBoostingRegression | Preprocessed rows | Regression values, per-row cumulative raw score after each stage |
+| ObservedGradientBoostingClassification | Preprocessed rows | Labels, probabilities, per-row per-stage cumulative raw scores |
 
 Pipeline step spans carry the two-track `TabularBatch` payload (`kind`, `cells`, `dense`): numeric-only pipelines stay `DenseFloat` (`float[][]`, NaN = missing) end to end, categorical slices stay `MixedCells` through imputation, including all-null replays. Numeric steps such as imputation and scaling produce `DenseFloat`, as do one-hot encoding, ordinal encoding and numeric-output column transformers. Fitted step/estimator state stays `@trace.redact`ed.
 
