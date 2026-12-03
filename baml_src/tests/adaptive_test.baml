@@ -390,3 +390,57 @@ test "tree_disagreement_end_to_end_on_forest_fixture" {
     let tree_on = RunShadow(tree, tree, baml.json.stringify(to.input), "predict", DecodeAdaptivePolicy(`{"enable_tree_disagreement":true,"max_tree_disagreement":0.0,"max_tree_std":0.0}`));
     assert.equal(tree_on.summary.triggers.tree_disagreement, 0)
 }
+
+test "tree_disagreement_per_tree_collection_is_opt_in" {
+    // Review #116: per-tree vote/value capture must happen only when the
+    // resolved policy enables the trigger, not with generic signal collection.
+    let clf = ExecutablePipeline(PreparePipelineArtifact(PipelineFixture("v3-forest-impute-scale")));
+    let co = PipelineOracle()["v3-forest-impute-scale"];
+    let cin = baml.json.decode<TabularBatchInput>(baml.json.stringify(co.input));
+    let cr = BatchRowsNumeric(cin, 4);
+    let cexec: ExecutionInput = NumericExecutionInput { rows: cr.value };
+    let plain = clf.run(cexec, Operation.Predict, ObservationMode.Semantic);
+    // Disabled: signals are collected but carry no per-tree payloads.
+    let s_off: AdaptiveRowSignals[] = [];
+    let off = clf.run(cexec, Operation.Predict, ObservationMode.Semantic, signals = s_off, collect_tree_disagreement = false);
+    assert.equal(off.labels, plain.labels);
+    assert.is_true(s_off.length() > 0);
+    for (let s in s_off) {
+        assert.equal(s.tree_votes.length(), 0);
+        assert.equal(s.tree_values.length(), 0);
+    }
+    // Enabled policy but disabled collection: the trigger still cannot fire.
+    let p_on = DecodeAdaptivePolicy(`{"enable_tree_disagreement":true,"max_tree_disagreement":0.0}`);
+    assert.equal(EvaluateTriggers(p_on, s_off).triggers.tree_disagreement, 0);
+    // Enabled: per-tree votes are collected (8 trees) and predictions unchanged.
+    let s_on: AdaptiveRowSignals[] = [];
+    let on = clf.run(cexec, Operation.Predict, ObservationMode.Semantic, signals = s_on, collect_tree_disagreement = true);
+    assert.equal(on.labels, plain.labels);
+    for (let s in s_on) {
+        assert.equal(s.tree_votes.length(), 8);
+    }
+    assert.is_true(EvaluateTriggers(p_on, s_on).triggers.tree_disagreement >= 1);
+    // Regressor forest: same gating on per-tree leaf values.
+    let reg = ExecutablePipeline(PreparePipelineArtifact(PipelineFixture("v3-forest-regressor")));
+    let ro = PipelineOracle()["v3-forest-regressor"];
+    let rin = baml.json.decode<TabularBatchInput>(baml.json.stringify(ro.input));
+    let rr = BatchRowsNumeric(rin, 10);
+    let rexec: ExecutionInput = NumericExecutionInput { rows: rr.value };
+    let rplain = reg.run(rexec, Operation.Predict, ObservationMode.Semantic);
+    let r_off: AdaptiveRowSignals[] = [];
+    let r_off_run = reg.run(rexec, Operation.Predict, ObservationMode.Semantic, signals = r_off, collect_tree_disagreement = false);
+    assert.equal(r_off_run.values, rplain.values);
+    for (let s in r_off) {
+        assert.equal(s.tree_values.length(), 0);
+        assert.equal(s.tree_votes.length(), 0);
+    }
+    let p_reg = DecodeAdaptivePolicy(`{"enable_tree_disagreement":true,"max_tree_std":0.0}`);
+    assert.equal(EvaluateTriggers(p_reg, r_off).triggers.tree_disagreement, 0);
+    let r_on: AdaptiveRowSignals[] = [];
+    let r_on_run = reg.run(rexec, Operation.Predict, ObservationMode.Semantic, signals = r_on, collect_tree_disagreement = true);
+    assert.equal(r_on_run.values, rplain.values);
+    for (let s in r_on) {
+        assert.equal(s.tree_values.length(), 8);
+    }
+    assert.is_true(EvaluateTriggers(p_reg, r_on).triggers.tree_disagreement >= 1)
+}

@@ -46,8 +46,9 @@ function RunSelectiveModel(
     operation: Operation,
     mode: ObservationMode,
     signals: AdaptiveRowSignals[]? = null,
+    collect_tree_disagreement: bool = false,
 ) -> ExecutionResult throws InferenceFailure {
-    model.run(input, operation, mode, signals = signals)
+    model.run(input, operation, mode, signals = signals, collect_tree_disagreement = collect_tree_disagreement)
 }
 
 
@@ -104,6 +105,7 @@ function RunAdaptiveCells(
         operation,
         ObservationMode.Semantic,
         signals = signals,
+        collect_tree_disagreement = policy.enable_tree_disagreement,
         $trace = trace.empty_span(),
     );
     let evaluation = EvaluateTriggers(policy, signals);

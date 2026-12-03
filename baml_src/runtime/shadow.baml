@@ -181,6 +181,7 @@ function ShadowBatch(
         operation,
         ObservationMode.Semantic,
         signals = champion_signals,
+        collect_tree_disagreement = policy.enable_tree_disagreement,
         $trace = SelectiveContext(champion, trace.empty_span(), "champion"),
     );
     RunSelectiveModel(
@@ -189,6 +190,7 @@ function ShadowBatch(
         operation,
         ObservationMode.Semantic,
         signals = challenger_signals,
+        collect_tree_disagreement = policy.enable_tree_disagreement,
         $trace = SelectiveContext(challenger, trace.empty_span(), "challenger"),
     ) catch (e) {
         let failure: InferenceFailure => {

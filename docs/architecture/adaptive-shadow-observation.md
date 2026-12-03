@@ -18,7 +18,7 @@ Pass `policy: AdaptivePolicy? = null` to the linear, logistic or tree model load
 | `max_proba_delta` | `0.15` | Finite and in [0, 1]. |
 | `max_pred_delta` | `1.0` | Finite and nonnegative. |
 | `max_escalated_rows` | `64` | Nonnegative JSON integer. |
-| `enable_tree_disagreement` | `false` | Opt-in ensemble-uncertainty trigger; non-forest models no-op on it. |
+| `enable_tree_disagreement` | `false` | Opt-in ensemble-uncertainty trigger; per-tree votes/leaf values are captured only when enabled (never in plain Timing/Semantic predict); non-forest models no-op on it. |
 | `max_tree_disagreement` | `0.3` | Forest classifiers: fraction of base trees whose argmax class differs from the ensemble's predicted class; fires when `rate >= max_tree_disagreement`. Finite and in [0, 1]. |
 | `max_tree_std` | `1.0` | Forest regressors: population standard deviation across per-tree leaf values; fires when `std >= max_tree_std`. Finite and nonnegative. |
 

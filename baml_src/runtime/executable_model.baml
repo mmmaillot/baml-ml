@@ -14,7 +14,7 @@ class ExecutableModel {
     classes: ClassList,
     guard: SnapshotGuard,
     snapshot_fn: (trace.Options) -> void throws never,
-    run_fn: (ExecutionInput, Operation, ObservationMode, AdaptiveRowSignals[]?) -> ExecutionResult
+    run_fn: (ExecutionInput, Operation, ObservationMode, AdaptiveRowSignals[]?, bool) -> ExecutionResult
         throws InferenceFailure,
     function run(
         self,
@@ -22,9 +22,10 @@ class ExecutableModel {
         operation: Operation,
         mode: ObservationMode,
         signals: AdaptiveRowSignals[]? = null,
+        collect_tree_disagreement: bool = false,
     ) -> ExecutionResult throws InferenceFailure {
         let f = self.run_fn;
-        f(input, operation, mode, signals)
+        f(input, operation, mode, signals, collect_tree_disagreement)
     }
 }
 
@@ -68,6 +69,7 @@ function ExecutablePipeline(a: FittedPipelineArtifact) -> ExecutableModel {
             operation: Operation,
             mode: ObservationMode,
             signals: AdaptiveRowSignals[]?,
+            collect_tree_disagreement: bool,
         ) -> ExecutionResult {
             let kinds = ColumnKindsOf(a);
             // Numeric artifacts keep the dense float matrix from entry end to
@@ -92,7 +94,7 @@ function ExecutablePipeline(a: FittedPipelineArtifact) -> ExecutableModel {
             let out = RunPipelineSteps(batch, a, opts, exec);
             let x = PipelineEstimatorMatrix(out, EstimatorAcceptsMissing(a.estimator.kind));
             let is_classifier = IsClassifierKind(a.estimator.kind);
-            let run = RunPipelineEstimator(x, a, operation, mode == ObservationMode.Full, signals != null, opts);
+            let run = RunPipelineEstimator(x, a, operation, mode == ObservationMode.Full, signals != null, collect_tree_disagreement, opts);
             if (signals != null) {
                 CollectPipelineSignals(signals, batch, exec, run, is_classifier);
             }

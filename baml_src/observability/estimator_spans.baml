@@ -128,7 +128,7 @@ class PipelineResult {
 // The estimator consumes a dense finite float64 matrix; missing or
 // non-numeric values that survived preprocessing are rejected here.
 
-function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation: Operation, full: bool, compute_probs: bool, opts: trace.Options) -> PipelineRun throws InferenceFailure {
+function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation: Operation, full: bool, compute_probs: bool, collect_tree_disagreement: bool, opts: trace.Options) -> PipelineRun throws InferenceFailure {
   let e = a.estimator;
   let st = e.state;
   if (st is LinearState) {
@@ -157,10 +157,10 @@ function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation
     return PipelineRun { values: [], labels: r.labels, probs: r.probs , tree_votes: [], tree_values: [] };
   }
   if (st is ForestState) {
-    let capture = full || compute_probs;
+    let capture = full || collect_tree_disagreement;
     let r = ObservedForestTraversal(x, TracePrivate<ForestClassifierState> { value: ForestClassifierState { n_features: e.n_features_in, classes: st.classes, trees: st.trees } }, capture, $trace = opts);
     let votes: int[][] = [];
-    if (compute_probs) {
+    if (collect_tree_disagreement) {
       for (let i = 0; i < x.length(); i += 1) {
         let row_votes: int[] = [];
         for (let t = 0; t < st.trees.length(); t += 1) {
@@ -187,10 +187,10 @@ function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation
     if (operation == Operation.PredictProba) {
       throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
     }
-    let capture = full || compute_probs;
+    let capture = full || collect_tree_disagreement;
     let r = ObservedForestRegression(x, TracePrivate<ForestRegressorState> { value: ForestRegressorState { n_features: e.n_features_in, trees: st.trees } }, capture, $trace = opts);
     let leaf_values: float[][] = [];
-    if (compute_probs) { leaf_values = r.leaf_values; }
+    if (collect_tree_disagreement) { leaf_values = r.leaf_values; }
     return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [], tree_votes: [], tree_values: leaf_values };
   }
   if (st is GBRegressorWireState) {
