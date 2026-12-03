@@ -476,3 +476,49 @@ test "shadow_rejects_int_vs_string_class_mismatch_and_accepts_string_classes" {
     let exp = o.predict_labels;
     if (exp != null) { assert.equal(sout.predictions, exp) }
 }
+
+test "shadow_cross_family_same_task_and_task_mismatch_rejected" {
+    let p = DefaultAdaptivePolicy();
+    let input = `{"features":["x"],"rows":[[1],[2]]}`;
+    // Classifier cross-family: logistic_binary champion vs decision tree
+    // challenger with aligned ordered classes.
+    let a = ObservationFixture("logistic_binary");
+    let b = ObservationFixture("decision_tree_classifier");
+    let est = b.estimator.state;
+    if (est is TreeState) { est.classes = [0, 1]; }
+    let out = RunShadow(baml.json.stringify(a), baml.json.stringify(b), input, "predict-proba", p);
+    assert.equal(out.estimator_kind, "logistic_binary")
+    assert.equal(out.challenger_estimator_kind, "decision_tree_classifier")
+    assert.equal(out.schema_version, 1)
+    assert.is_true(out.summary.challenger_ok)
+    assert.equal(out.summary.total_rows, 2)
+    let preds = out.predictions;
+    assert.is_true(preds is float[][])
+    // Regressor cross-family: linear champion vs regression tree challenger.
+    let la = ObservationFixture("linear");
+    let lb = ObservationFixture("decision_tree_regressor");
+    let rout = RunShadow(baml.json.stringify(la), baml.json.stringify(lb), input, "predict", p);
+    assert.equal(rout.estimator_kind, "linear")
+    assert.equal(rout.challenger_estimator_kind, "decision_tree_regressor")
+    let vals = rout.predictions;
+    assert.is_true(vals is float[] && vals.length() == 2)
+    // Task mismatch (classifier vs regressor) is rejected, both directions.
+    let mm1: ShadowOutput? = RunShadow(baml.json.stringify(a), baml.json.stringify(la), input, "predict", p) catch_all (e) { _ => null };
+    assert.equal(mm1, null)
+    let mm2: ShadowOutput? = RunShadow(baml.json.stringify(la), baml.json.stringify(a), input, "predict", p) catch_all (e) { _ => null };
+    assert.equal(mm2, null)
+    // predict-proba on a regressor pair is still rejected.
+    let rp: ShadowOutput? = RunShadow(baml.json.stringify(la), baml.json.stringify(lb), input, "predict-proba", p) catch_all (e) { _ => null };
+    assert.equal(rp, null)
+    // Cross-family challenger failure isolation: tree champion vs overflowing
+    // linear challenger returns champion values with challenger_ok = false.
+    let bad = ChallengerFixture("linear");
+    let est2 = bad.estimator.state;
+    if (est2 is LinearState) { est2.weights = [[1e308]]; est2.intercepts = [1e308]; }
+    let iso = RunShadow(baml.json.stringify(lb), baml.json.stringify(bad), input, "predict", p);
+    assert.is_true(!iso.summary.challenger_ok)
+    assert.equal(iso.estimator_kind, "decision_tree_regressor")
+    let ivals = iso.predictions;
+    assert.is_true(ivals is float[])
+    if (ivals is float[]) { assert.equal(ivals, [3.0, 3.0]) }
+}

@@ -148,7 +148,9 @@ def verify_diffs(records, sql_rows, champion, challenger, operation):
     root = one(records, "ShadowBatch")
     for key, value in (("champion_model_id", model_ids["champion"]),
                        ("challenger_model_id", model_ids["challenger"]),
-                       ("operation", operation), ("estimator_kind", kind)):
+                       ("operation", operation), ("estimator_kind", kind),
+                       ("champion_estimator_kind", kind),
+                       ("challenger_estimator_kind", challenger["estimator"]["kind"])):
         assert tagged(root, key) == value
     assert payload_free(root)
     parent = one(records, "ShadowEscalatedRow")
@@ -296,6 +298,42 @@ def verify_runtime(out, execute, query, repeat_probe, fixture, write_json, predi
         assert result["summary"]["escalated_rows"] == 1
         diffs[name] = verify_diffs(spans(query(case)), query(case, sql), champion, challenger, operation)
         diffs[name]["summary"] = result["summary"]
+
+    # Cross-family shadow (#105): logistic champion vs decision-tree challenger,
+    # same task, same features/classes, different estimator families. The SQL
+    # diff joins stage spans by row_index and shadow_role across both families.
+    cross_champ = dict(logistic, model_id="cross-champion")
+    cross_chall = copy.deepcopy(tree)
+    cross_chall["estimator"]["state"]["classes"] = [0, 1]
+    cross_chall["model_id"] = "cross-challenger"
+    cross_chall["steps"][0]["state"]["statistics"] = [2.0]
+    cross_chall["steps"][1]["state"]["means"] = [1.0]
+    cross_chall["steps"][1]["state"]["scales"] = [0.5]
+    ca = write_json(out / "cross-champion.json", cross_champ)
+    cb = write_json(out / "cross-challenger.json", cross_chall)
+    result, _ = execute("diff-cross", shadow(ca, cb, data, policy, "predict-proba"))
+    baseline, _ = execute("champion-cross", predict(ca, data, "semantic", operation="predict-proba"))
+    assert result["predictions"] == baseline["predictions"]
+    assert result["estimator_kind"] == "logistic_binary"
+    assert result["challenger_estimator_kind"] == "decision_tree_classifier"
+    assert result["summary"]["challenger_ok"] and result["summary"]["capped"]
+    assert result["summary"]["escalated_rows"] == 1
+    records = spans(query("diff-cross"))
+    root = one(records, "ShadowBatch")
+    assert tagged(root, "estimator_kind") == "logistic_binary"
+    assert tagged(root, "champion_estimator_kind") == "logistic_binary"
+    assert tagged(root, "challenger_estimator_kind") == "decision_tree_classifier"
+    roles = {}
+    for index, name, role, model_id, inputs, output in query("diff-cross", sql):
+        assert index == 0
+        assert model_id == {"champion": "cross-champion", "challenger": "cross-challenger"}[role]
+        assert_redacted(inputs)
+        roles.setdefault(role, set()).add(name.removeprefix("user."))
+    assert roles["champion"] == {"ObservedImputeStep", "ObservedScaleStep",
+                                "ObservedDecisionScores", "ObservedSoftmax"}
+    assert roles["challenger"] == {"ObservedImputeStep", "ObservedScaleStep", "ObservedTreeTraversal"}
+    diffs["cross"] = {"row_index": 0, "roles": {r: sorted(s) for r, s in roles.items()},
+                      "summary": result["summary"]}
 
     a = write_json(out / "overflow-champion.json", dict(linear, model_id="overflow-champion"))
     b = write_json(out / "overflow-challenger.json",

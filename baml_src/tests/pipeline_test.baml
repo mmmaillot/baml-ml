@@ -294,10 +294,15 @@ test "v3_adaptive_triggers_and_shadow" {
   let tree_shadow = RunShadow(tree, tree, big, "predict", DefaultAdaptivePolicy());
   assert.equal(tree_shadow.summary.triggers.extreme_zscore, 0)
   assert.equal(tree_shadow.summary.triggers.missing_input, 0)
-  // Same-family requirements: estimator kind, features, classes; the
-  // versionless contract rejects any stray wire field at load instead.
-  let bad_kind: ShadowOutput? = RunShadow(model, PipelineFixture("v3-tree-impute"), input, "predict", DefaultAdaptivePolicy()) catch_all (e) { _ => null };
-  assert.equal(bad_kind, null)
+  // Cross-family same-task shadow is allowed since #105: classifier champion
+  // (logistic) vs classifier challenger (decision tree) with the same features
+  // and ordered classes; task mismatch (classifier vs regressor) is rejected.
+  let cross = RunShadow(model, PipelineFixture("v3-tree-impute"), input, "predict", DefaultAdaptivePolicy());
+  assert.equal(cross.estimator_kind, "logistic_multinomial")
+  assert.equal(cross.challenger_estimator_kind, "decision_tree_classifier")
+  assert.is_true(cross.summary.challenger_ok)
+  let task_mismatch: ShadowOutput? = RunShadow(model, PipelineFixture("v3-linreg-impute"), input, "predict", DefaultAdaptivePolicy()) catch_all (e) { _ => null };
+  assert.equal(task_mismatch, null)
   let bad_artifact = DecodePipelineArtifact(PipelineFixture("v3-logreg-impute-scale"));
   bad_artifact.source = "not-sklearn";
   let bad_load: ShadowOutput? = RunShadow(model, baml.json.stringify(bad_artifact), input, "predict-proba", DefaultAdaptivePolicy()) catch_all (e) { _ => null };
