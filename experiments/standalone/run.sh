@@ -291,6 +291,68 @@ for mode in predict adaptive shadow; do
   fi
   echo "Packed v3 heterogeneous forest passed: $mode"
 done
+# Committed cross-family shadow demo (#107): heterogeneous logistic champion
+# vs gradient-boosting challenger on the curated mixed batch, checked against
+# the exact committed expectations, then one boosting and one regression-forest
+# fixture against the committed sklearn 1.8.0 oracle.
+EX="$ROOT/examples/tabular_shadow"
+for f in champion.json challenger.json batch.json; do
+  test -f "$EX/$f" || { echo "missing $EX/$f (run examples/tabular_shadow/train_and_export.py)" >&2; exit 1; }
+done
+CASE="$OUT/evidence/example-tabular-shadow"
+mkdir -p "$CASE/home" "$CASE/tmp"
+cp "$EX/champion.json" "$CASE/champion.json"
+cp "$EX/challenger.json" "$CASE/challenger.json"
+cp "$EX/batch.json" "$CASE/input.json"
+run_case "$CASE" medium shadow --champion champion.json --challenger challenger.json \
+  --input input.json --output-format json > "$CASE/output.json" 2> "$CASE/run.stderr" \
+  || { cat "$CASE/run.stderr"; exit 1; }
+jq -e '
+  .schema_version==1 and .operation=="predict" and
+  .estimator_kind=="logistic_binary" and .challenger_estimator_kind=="gradient_boosting_classifier" and
+  .classes==["churn","stay"] and
+  .predictions==["stay","churn","churn","stay","stay","stay","stay"] and
+  .summary.challenger_ok and .summary.challenger_error==null and .summary.capped==false and
+  .summary.total_rows==7 and .summary.triggered_rows==3 and .summary.escalated_rows==3 and
+  .summary.label_disagreements==1 and
+  .summary.triggers=={missing_input:1,extreme_zscore:1,low_margin:0,label_disagreement:1,score_delta:1,tree_disagreement:0}
+' "$CASE/output.json" || { cat "$CASE/output.json"; exit 1; }
+query spans "SELECT span_name AS span_name, context_metadata['baml_ml.shadow_role'] AS shadow_role, context_metadata['baml_ml.row_index'] AS row_index, context_metadata['baml_ml.trigger_reasons'] AS trigger_reasons FROM spans WHERE span_name IN ('user.ShadowEscalatedRow','user.ObservedColumnTransformer','user.ObservedDecisionScores','user.ObservedGradientBoostingClassification') ORDER BY start_time"
+jq -e -L "$ROOT/scripts" '
+  import "btel_jq" as btel;
+  def rows($n): [btel::named_rows[]|select(.span_name==("user."+$n))];
+  ([rows("ShadowEscalatedRow")|sort_by(.row_index)[]|{row_index,trigger_reasons}])==[
+    {row_index:4,trigger_reasons:"missing_input"},
+    {row_index:5,trigger_reasons:"extreme_zscore"},
+    {row_index:6,trigger_reasons:"label_disagreement,score_delta"}] and
+  ([rows("ObservedColumnTransformer")[]|select(.row_index!=null)]|length==6 and
+    ([.[]|select(.shadow_role=="champion")]|length==3) and
+    ([.[]|select(.shadow_role=="challenger")]|length==3)) and
+  ([rows("ObservedDecisionScores")[]|select(.row_index!=null and .shadow_role=="champion")]|length==3) and
+  ([rows("ObservedGradientBoostingClassification")[]|select(.row_index!=null and .shadow_role=="challenger")]|length==3)
+' "$CASE/spans.json" || { cat "$CASE/spans.json"; exit 1; }
+echo "Packed example cross-family shadow passed"
+for name in v3-gb-multiclass v3-forest-regressor; do
+  CASE="$OUT/evidence/$name"
+  mkdir -p "$CASE/home" "$CASE/tmp"
+  cp "$V3FIX/$name.json" "$CASE/model.json"
+  jq --arg n "$name" '.[$n].input' "$V3FIX/oracle.json" > "$CASE/input.json"
+  if [ "$name" = v3-gb-multiclass ]; then
+    op=predict-proba; kind=gradient_boosting_classifier; ref=predict_proba; classes='[0,1,2]'
+  else
+    op=predict; kind=random_forest_regressor; ref=predict_values; classes='[]'
+  fi
+  run_case "$CASE" medium predict --model model.json --input input.json --operation "$op" \
+    --observation full --output-format json > "$CASE/output.json" 2> "$CASE/run.stderr" \
+    || { cat "$CASE/run.stderr"; exit 1; }
+  jq -e --arg op "$op" --arg kind "$kind" --arg n "$name" --arg ref "$ref" --arg classes "$classes" \
+    --slurpfile oracle "$V3FIX/oracle.json" '
+    def near($a;$b): if ($b|type)=="array" then (($a|type)=="array" and ($a|length)==($b|length) and ([range(0;($b|length)) as $i|near($a[$i];$b[$i])]|all)) else (($a|type)=="number" and (($a-$b)|fabs)<1e-9) end;
+    .schema_version==1 and .operation==$op and .estimator_kind==$kind and
+    .classes==($classes|fromjson) and near(.predictions; $oracle[0][$n][$ref])
+  ' "$CASE/output.json" || { cat "$CASE/output.json"; exit 1; }
+  echo "Packed fixture passed: $name ($op)"
+done
 echo "Packed adaptive and shadow passed"
 tar -czf "$OUT/baml-ml-$PLATFORM.tar.gz" -C "$OUT/dist" baml-ml LICENSE SHA256SUMS
 echo "Standalone offline smoke passed: $PLATFORM"

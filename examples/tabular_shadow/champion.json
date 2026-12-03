@@ -1,0 +1,133 @@
+{
+  "source": "scikit-learn",
+  "source_version": "1.8.0",
+  "features": [
+    "tenure_months",
+    "monthly_charges",
+    "plan"
+  ],
+  "input_kinds": [
+    "numeric",
+    "numeric",
+    "categorical"
+  ],
+  "steps": [
+    {
+      "kind": "column_transformer",
+      "n_features_in": 3,
+      "n_features_out": 5,
+      "state": {
+        "branches": [
+          {
+            "name": "num",
+            "columns": [
+              0,
+              1
+            ],
+            "mode": "pipeline",
+            "steps": [
+              {
+                "kind": "simple_imputer",
+                "n_features_in": 2,
+                "n_features_out": 2,
+                "state": {
+                  "strategy": "mean",
+                  "value_kind": "numeric",
+                  "statistics": [
+                    23.553946085230756,
+                    41.027662314087884
+                  ],
+                  "fill_strings": []
+                }
+              },
+              {
+                "kind": "standard_scaler",
+                "n_features_in": 2,
+                "n_features_out": 2,
+                "state": {
+                  "means": [
+                    23.553946085230752,
+                    41.027662314087884
+                  ],
+                  "scales": [
+                    13.801979368712237,
+                    28.72405559778644
+                  ],
+                  "with_mean": true,
+                  "with_std": true
+                }
+              }
+            ]
+          },
+          {
+            "name": "cat",
+            "columns": [
+              2
+            ],
+            "mode": "pipeline",
+            "steps": [
+              {
+                "kind": "simple_imputer",
+                "n_features_in": 1,
+                "n_features_out": 1,
+                "state": {
+                  "strategy": "most_frequent",
+                  "value_kind": "string",
+                  "statistics": [],
+                  "fill_strings": [
+                    "free"
+                  ]
+                }
+              },
+              {
+                "kind": "one_hot_encoder",
+                "n_features_in": 1,
+                "n_features_out": 3,
+                "state": {
+                  "columns": [
+                    {
+                      "kind": "string",
+                      "strings": [
+                        "business",
+                        "free",
+                        "pro"
+                      ],
+                      "ints": []
+                    }
+                  ],
+                  "handle_unknown": "error",
+                  "drop": null
+                }
+              }
+            ]
+          }
+        ],
+        "remainder": "drop",
+        "remainder_columns": []
+      }
+    }
+  ],
+  "estimator": {
+    "kind": "logistic_binary",
+    "n_features_in": 5,
+    "state": {
+      "weights": [
+        [
+          0.6691687717997622,
+          -0.5658944928455608,
+          -0.5793343845538032,
+          -0.14401848743992743,
+          0.7215430207726293
+        ]
+      ],
+      "intercepts": [
+        0.7934038614277645
+      ],
+      "classes": [
+        "churn",
+        "stay"
+      ]
+    }
+  },
+  "model_id": "18ff776f827f765896b4f35f728b91a802761da20beb88dee73bb7c3d0068e35"
+}

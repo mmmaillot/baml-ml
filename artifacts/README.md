@@ -11,6 +11,13 @@ from the same revision, so artifacts and binaries are regenerated together.
 
 ## Supported scope
 
+This is the complete `v0.4.0` matrix, validated against **scikit-learn 1.8.0**
+by `check_export.py` (positive parity, rejection cases and oracle fixtures, run
+in the `imported-inference` CI job) and by the negative conformance catalog
+below; `experiments/standalone/run.sh` smoke-runs the packed binary on the
+committed `examples/tabular_shadow/` artifacts plus boosting and
+regression-forest fixtures on all qualified platforms.
+
 - Any `sklearn.pipeline.Pipeline` with `0..N` supported preprocessing steps
   followed by one supported terminal estimator.
 - Preprocessing: `SimpleImputer` (numeric `mean`/`median`/`most_frequent`/`constant`
@@ -87,9 +94,11 @@ from the same revision, so artifacts and binaries are regenerated together.
   0-step/imputer-free pipelines accept raw NaN cells natively (the pipeline
   gate exempts hist kinds; `Adaptive` `missing_input` still fires on raw null
   cells). Only `squared_error` / `log_loss`; native categorical splits and
-  interaction constraints are rejected. All classifiers
-  (`LogisticRegression`, `DecisionTreeClassifier`, `RandomForestClassifier`,
-  `ExtraTreesClassifier`) accept sorted unique `int[]` or `string[]` class
+  interaction constraints are rejected). All classifier kinds
+  (`LogisticRegression`, `SGDClassifier(loss="log_loss")`,
+  `DecisionTreeClassifier`, `RandomForestClassifier`, `ExtraTreesClassifier`,
+  `GradientBoostingClassifier`, `HistGradientBoostingClassifier`) accept
+  sorted unique `int[]` or `string[]` class
   labels; mixed-type, duplicate, unsorted, empty, boolean/float class arrays
   are rejected at export and load. `BatchOutput`/`ShadowOutput` keep
   `schema_version = 1` and emit `classes`/`predictions` as `int[]` for
@@ -186,6 +195,19 @@ JSON form, so those mutations are exercised in memory in the test file.
 In the sklearn training environment, import the `export_sklearn` facade and
 call the canonical API: `write_artifact_json(fitted_pipeline, feature_names,
 output_path)`, or `export_artifact(...)` for the in-memory dict.
+
+A minimal end-to-end use of this API lives in
+[`examples/tabular_shadow/train_and_export.py`](../examples/tabular_shadow/train_and_export.py)
+(sklearn 1.8.0, seeded): it trains a heterogeneous cross-family pair —
+`ColumnTransformer` (imputer + scaler on numeric, imputer + encoder on
+categorical) feeding `LogisticRegression` as champion and
+`GradientBoostingClassifier` as challenger, with string class labels — exports
+both with `write_artifact_json` into data-only `champion.json` /
+`challenger.json`, and writes a curated `batch.json` whose expected triggers
+(`label_disagreement`, `missing_input`, `extreme_zscore`) are asserted against
+a Python mirror of the default `AdaptivePolicy` before anything is written.
+The packed binary runs the pair through `shadow`; see the
+[demo README](../examples/tabular_shadow/README.md).
 
 To regenerate independent references (manual):
 

@@ -34,7 +34,11 @@ calls `observability` and `contracts`, `contracts` calls `kernels`, and
 (enforced by `scripts/check_architecture.py`). The sklearn exporter
 (`artifacts/baml_ml_export/`, facade `artifacts/export_sklearn.py`) is a
 separate Python-side producer of the same `contracts/` wire JSON — it never
-runs inside the BAML runtime. Supported terminal estimators: linear
+runs inside the BAML runtime. A self-contained runnable demo of the exporter +
+packed runtime lives in
+[`examples/tabular_shadow/`](../../examples/tabular_shadow/README.md)
+(cross-family heterogeneous `shadow` with a curated disagreement batch,
+smoke-tested by `experiments/standalone/run.sh`). Supported terminal estimators: linear
 (`LinearRegression`, `Ridge`, `Lasso`, `ElasticNet`, `SGDRegressor`,
 `HuberRegressor`, `LinearSVR`), logistic (`LogisticRegression`,
 `SGDClassifier(loss="log_loss")`), trees/forests (`DecisionTreeClassifier`,
@@ -137,4 +141,10 @@ rules live in [artifacts/README.md](../../artifacts/README.md).
 `python3 scripts/check_architecture.py`, `scripts/verify.sh --full`, and the
 per-area harnesses under `experiments/` (see `docs/development.md`). The
 sklearn exporter contract is checked by `artifacts/check_export.py` in the
-`imported-inference` CI job (sklearn 1.8.0).
+`imported-inference` CI job (sklearn 1.8.0). The `standalone-package` CI job
+(`experiments/standalone/run.sh`, Linux x86-64 / Linux ARM64 / macOS ARM64)
+packs the binary offline and smoke-runs it on the reference models, the v3
+heterogeneous/boosting/regression-forest fixtures, and the committed
+[`examples/tabular_shadow/`](../../examples/tabular_shadow/README.md)
+cross-family shadow demo (champion vs challenger with `label_disagreement`,
+`missing_input` and `extreme_zscore` on the curated batch).
