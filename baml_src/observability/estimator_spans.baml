@@ -111,6 +111,8 @@ class PipelineRun {
   values float[]
   labels ClassList
   probs float[][]
+  tree_votes int[][] // forest classifier: per-row per-tree argmax class index (empty otherwise)
+  tree_values float[][] // forest regressor: per-row per-tree leaf value (empty otherwise)
 }
 
 
@@ -126,7 +128,7 @@ class PipelineResult {
 // The estimator consumes a dense finite float64 matrix; missing or
 // non-numeric values that survived preprocessing are rejected here.
 
-function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation: Operation, full: bool, compute_probs: bool, opts: trace.Options) -> PipelineRun throws InferenceFailure {
+function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation: Operation, full: bool, compute_probs: bool, collect_tree_disagreement: bool, opts: trace.Options) -> PipelineRun throws InferenceFailure {
   let e = a.estimator;
   let st = e.state;
   if (st is LinearState) {
@@ -134,65 +136,84 @@ function RunPipelineEstimator(x: float[][], a: FittedPipelineArtifact, operation
       throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
     }
     let r = ObservedLinear(x, TracePrivate<LinearRegressionModel> { value: LinearRegressionModel { coefficients: st.weights[0], intercept: st.intercepts[0], n_features: e.n_features_in } }, $trace = opts);
-    return PipelineRun { values: r.value, labels: EmptyClassList(), probs: [] };
+    return PipelineRun { values: r.value, labels: EmptyClassList(), probs: [] , tree_votes: [], tree_values: [] };
   }
   if (st is LogisticState) {
     let model = PipelineLogisticModel(e);
     let scores = ObservedDecisionScores(x, TracePrivate<LogisticRegressionModel> { value: model }, $trace = opts);
     if (operation == Operation.PredictProba) {
       let p = ObservedSoftmax(scores, $trace = opts);
-      return PipelineRun { values: [], labels: ClassLabels(scores, st.classes), probs: p.probs };
+      return PipelineRun { values: [], labels: ClassLabels(scores, st.classes), probs: p.probs , tree_votes: [], tree_values: [] };
     }
     let l = ObservedLabels(scores, st.classes, $trace = opts);
     let probs: float[][] = [];
     if (compute_probs) {
       for (let i = 0; i < scores.length(); i += 1) { probs.push(SoftmaxRow(scores[i])); }
     }
-    return PipelineRun { values: [], labels: l.value, probs: probs };
+    return PipelineRun { values: [], labels: l.value, probs: probs , tree_votes: [], tree_values: [] };
   }
   if (st is TreeState) {
     let r = ObservedTreeTraversal(x, TracePrivate<TreeClassifierState> { value: TreeClassifierState { n_features: e.n_features_in, classes: st.classes, nodes: st.nodes } }, full, $trace = opts);
-    return PipelineRun { values: [], labels: r.labels, probs: r.probs };
+    return PipelineRun { values: [], labels: r.labels, probs: r.probs , tree_votes: [], tree_values: [] };
   }
   if (st is ForestState) {
-    let r = ObservedForestTraversal(x, TracePrivate<ForestClassifierState> { value: ForestClassifierState { n_features: e.n_features_in, classes: st.classes, trees: st.trees } }, full, $trace = opts);
-    return PipelineRun { values: [], labels: r.labels, probs: r.probs };
+    let capture = full || collect_tree_disagreement;
+    let r = ObservedForestTraversal(x, TracePrivate<ForestClassifierState> { value: ForestClassifierState { n_features: e.n_features_in, classes: st.classes, trees: st.trees } }, capture, $trace = opts);
+    let votes: int[][] = [];
+    if (collect_tree_disagreement) {
+      for (let i = 0; i < x.length(); i += 1) {
+        let row_votes: int[] = [];
+        for (let t = 0; t < st.trees.length(); t += 1) {
+          let probs = st.trees[t].nodes[r.leaves[i][t]].probabilities;
+          let b = 0;
+          for (let k = 1; k < probs.length(); k += 1) {
+            if (probs[k] > probs[b]) { b = k; }
+          }
+          row_votes.push(b);
+        }
+        votes.push(row_votes);
+      }
+    }
+    return PipelineRun { values: [], labels: r.labels, probs: r.probs, tree_votes: votes, tree_values: [] };
   }
   if (st is TreeRegressorWireState) {
     if (operation == Operation.PredictProba) {
       throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
     }
     let r = ObservedTreeRegression(x, TracePrivate<TreeRegressorState> { value: TreeRegressorState { n_features: e.n_features_in, nodes: st.nodes } }, full, $trace = opts);
-    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] };
+    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] , tree_votes: [], tree_values: [] };
   }
   if (st is ForestRegressorWireState) {
     if (operation == Operation.PredictProba) {
       throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
     }
-    let r = ObservedForestRegression(x, TracePrivate<ForestRegressorState> { value: ForestRegressorState { n_features: e.n_features_in, trees: st.trees } }, full, $trace = opts);
-    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] };
+    let capture = full || collect_tree_disagreement;
+    let r = ObservedForestRegression(x, TracePrivate<ForestRegressorState> { value: ForestRegressorState { n_features: e.n_features_in, trees: st.trees } }, capture, $trace = opts);
+    let leaf_values: float[][] = [];
+    if (collect_tree_disagreement) { leaf_values = r.leaf_values; }
+    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [], tree_votes: [], tree_values: leaf_values };
   }
   if (st is GBRegressorWireState) {
     if (operation == Operation.PredictProba) {
       throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
     }
     let r = ObservedGradientBoostingRegression(x, TracePrivate<GBRegressorState> { value: GBRegressorState { n_features: e.n_features_in, init: st.init, learning_rate: st.learning_rate, stages: st.stages } }, full, $trace = opts);
-    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] };
+    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] , tree_votes: [], tree_values: [] };
   }
   if (st is GBClassifierWireState) {
     let r = ObservedGradientBoostingClassification(x, TracePrivate<GBClassifierState> { value: GBClassifierState { n_features: e.n_features_in, init: st.init, learning_rate: st.learning_rate, classes: st.classes, stages: st.stages } }, full, $trace = opts);
-    return PipelineRun { values: [], labels: r.labels, probs: r.probs };
+    return PipelineRun { values: [], labels: r.labels, probs: r.probs , tree_votes: [], tree_values: [] };
   }
   if (st is HistGBRegressorWireState) {
     if (operation == Operation.PredictProba) {
       throw InferenceFailure { stage: "input_validation", message: "predict-proba requires a classifier estimator" };
     }
     let r = ObservedHistGradientBoostingRegression(x, TracePrivate<HistGBRegressorState> { value: HistGBRegressorState { n_features: e.n_features_in, baseline: st.baseline, stages: st.stages } }, full, $trace = opts);
-    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] };
+    return PipelineRun { values: r.values, labels: EmptyClassList(), probs: [] , tree_votes: [], tree_values: [] };
   }
   if (st is HistGBClassifierWireState) {
     let r = ObservedHistGradientBoostingClassification(x, TracePrivate<HistGBClassifierState> { value: HistGBClassifierState { n_features: e.n_features_in, baseline: st.baseline, classes: st.classes, stages: st.stages } }, full, $trace = opts);
-    return PipelineRun { values: [], labels: r.labels, probs: r.probs };
+    return PipelineRun { values: [], labels: r.labels, probs: r.probs , tree_votes: [], tree_values: [] };
   }
   throw InferenceFailure { stage: "prediction", message: "artifact: unsupported estimator" };
 }

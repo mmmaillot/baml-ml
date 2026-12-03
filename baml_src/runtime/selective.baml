@@ -46,8 +46,9 @@ function RunSelectiveModel(
     operation: Operation,
     mode: ObservationMode,
     signals: AdaptiveRowSignals[]? = null,
+    collect_tree_disagreement: bool = false,
 ) -> ExecutionResult throws InferenceFailure {
-    model.run(input, operation, mode, signals = signals)
+    model.run(input, operation, mode, signals = signals, collect_tree_disagreement = collect_tree_disagreement)
 }
 
 
@@ -104,6 +105,7 @@ function RunAdaptiveCells(
         operation,
         ObservationMode.Semantic,
         signals = signals,
+        collect_tree_disagreement = policy.enable_tree_disagreement,
         $trace = trace.empty_span(),
     );
     let evaluation = EvaluateTriggers(policy, signals);
@@ -118,6 +120,7 @@ function RunAdaptiveCells(
                 "baml_ml.triggers.low_margin": evaluation.triggers.low_margin,
                 "baml_ml.triggers.label_disagreement": evaluation.triggers.label_disagreement,
                 "baml_ml.triggers.score_delta": evaluation.triggers.score_delta,
+                "baml_ml.triggers.tree_disagreement": evaluation.triggers.tree_disagreement,
             }),
         );
     }
@@ -171,9 +174,13 @@ function CollectPipelineSignals(signals: AdaptiveRowSignals[], input: TabularBat
       } else {
         lbl = lbls[i];
       }
-      signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: run.probs[i], label: lbl, prediction: 0.0 });
+      let votes: int[] = [];
+      if (run.tree_votes.length() > i) { votes = run.tree_votes[i]; }
+      signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: run.probs[i], label: lbl, prediction: 0.0, tree_votes: votes, tree_values: [] });
     } else {
-      signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: [], label: null, prediction: run.values[i] });
+      let tvals: float[] = [];
+      if (run.tree_values.length() > i) { tvals = run.tree_values[i]; }
+      signals.push(AdaptiveRowSignals { has_nan: has_nan, max_abs_z: max_abs_z, probabilities: [], label: null, prediction: run.values[i], tree_votes: [], tree_values: tvals });
     }
   }
 }
