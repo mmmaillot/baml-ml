@@ -163,6 +163,16 @@ test "conformance_boosting_non_finite_prior_rejected_in_memory" {
   assert.equal(PipelineArtifactError(b), "boosting: invalid dimensions")
 }
 
+test "conformance_hist_boosting_non_finite_baseline_rejected_in_memory" {
+  // JSON has no non-finite float form, so the baseline mutation is applied to
+  // the decoded fixture directly.
+  let a = DecodePipelineArtifact(baml.fs.read("artifacts/fixtures/v3/v3-histgb-multiclass.json"));
+  assert.equal(PipelineArtifactError(a), "");
+  let st = a.estimator.state;
+  if (st is HistGBClassifierWireState) { st.baseline[0] = float.inf(); }
+  assert.equal(PipelineArtifactError(a), "hist boosting: non-finite baseline")
+}
+
 test "conformance_kind_state_mismatch_rejected_in_memory" {
   let v3 = DecodePipelineArtifact(baml.fs.read(ConformancePath("bases/synthetic.json")));
   v3.steps[0].kind = "one_hot_encoder"; // payload is a column transformer

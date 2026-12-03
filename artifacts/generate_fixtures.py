@@ -31,7 +31,7 @@ from sklearn.feature_selection import VarianceThreshold, SelectKBest, f_classif
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor, ExtraTreesRegressor, GradientBoostingClassifier, GradientBoostingRegressor
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor, ExtraTreesRegressor, GradientBoostingClassifier, GradientBoostingRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor
 
 assert sklearn.__version__ == "1.8.0", sklearn.__version__
 
@@ -601,6 +601,21 @@ def build_fixtures():
                              GradientBoostingClassifier(n_estimators=5, max_depth=2, learning_rate=0.1,
                                                         random_state=42)).fit(xi, yi)
     fixtures["v3-gb-multiclass"] = (gb_multi, IRIS_FEATURES, None, iris_rows)
+
+    # #104: HistGradientBoosting with native NaN routing — 0-step pipelines
+    # (no imputer); training data and batches contain NaN/null cells.
+    hist_reg = Pipeline([("est", HistGradientBoostingRegressor(max_iter=6, max_depth=3,
+                                                               learning_rate=0.1, random_state=42,
+                                                               early_stopping=False))]).fit(xd2, yd2)
+    fixtures["v3-histgb-regressor"] = (hist_reg, DIABETES_FEATURES, None, diab_rows)
+    hist_bin = Pipeline([("est", HistGradientBoostingClassifier(max_iter=6, max_depth=3,
+                                                                 random_state=42,
+                                                                 early_stopping=False))]).fit(xi[mask2], yi[mask2])
+    fixtures["v3-histgb-binary"] = (hist_bin, IRIS_FEATURES, None, iris_rows)
+    hist_multi = Pipeline([("est", HistGradientBoostingClassifier(max_iter=5, max_depth=3,
+                                                                   random_state=42,
+                                                                   early_stopping=False))]).fit(xi, yi)
+    fixtures["v3-histgb-multiclass"] = (hist_multi, IRIS_FEATURES, None, iris_rows)
     return fixtures
 
 

@@ -47,5 +47,13 @@ function PipelineEstimatorError(e: PipelineEstimator, n: int) -> string {
     if (!(st is GBClassifierWireState)) { return "artifact: estimator kind/state mismatch"; }
     return GBClassifierStateError(GBClassifierState { n_features: n, init: st.init, learning_rate: st.learning_rate, classes: st.classes, stages: st.stages });
   }
+  if (e.kind == "hist_gradient_boosting_regressor") {
+    if (!(st is HistGBRegressorWireState)) { return "artifact: estimator kind/state mismatch"; }
+    return HistGBRegressorStateError(HistGBRegressorState { n_features: n, baseline: st.baseline, stages: st.stages });
+  }
+  if (e.kind == "hist_gradient_boosting_classifier") {
+    if (!(st is HistGBClassifierWireState)) { return "artifact: estimator kind/state mismatch"; }
+    return HistGBClassifierStateError(HistGBClassifierState { n_features: n, baseline: st.baseline, classes: st.classes, stages: st.stages });
+  }
   "artifact: unsupported estimator"
 }

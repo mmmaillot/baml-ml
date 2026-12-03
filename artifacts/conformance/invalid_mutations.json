@@ -26,6 +26,14 @@
       "file": "../fixtures/v3/v3-gb-multiclass.json"
     },
     {
+      "id": "histgb-regressor",
+      "file": "../fixtures/v3/v3-histgb-regressor.json"
+    },
+    {
+      "id": "histgb-multiclass",
+      "file": "../fixtures/v3/v3-histgb-multiclass.json"
+    },
+    {
       "id": "synthetic",
       "file": "bases/synthetic.json"
     }
@@ -444,6 +452,66 @@
     {
       "id": "gb-cls-kind-state-mismatch",
       "file": "mutations/gb-cls-kind-state-mismatch.json",
+      "expect_error_contains": "artifact: estimator kind/state mismatch"
+    },
+    {
+      "id": "histgb-reg-missing-baseline",
+      "file": "mutations/histgb-reg-missing-baseline.json",
+      "expect_error_contains": "artifact: missing field 'baseline' in hist boosting regressor state"
+    },
+    {
+      "id": "histgb-reg-unexpected-field",
+      "file": "mutations/histgb-reg-unexpected-field.json",
+      "expect_error_contains": "artifact: unexpected field 'bogus' in hist boosting regressor state"
+    },
+    {
+      "id": "histgb-reg-baseline-width",
+      "file": "mutations/histgb-reg-baseline-width.json",
+      "expect_error_contains": "hist boosting: invalid dimensions"
+    },
+    {
+      "id": "histgb-reg-stages-empty",
+      "file": "mutations/histgb-reg-stages-empty.json",
+      "expect_error_contains": "hist boosting: invalid dimensions"
+    },
+    {
+      "id": "histgb-node-unexpected-field",
+      "file": "mutations/histgb-node-unexpected-field.json",
+      "expect_error_contains": "artifact: unexpected field 'bogus' in hist tree node"
+    },
+    {
+      "id": "histgb-node-missing-go-to-left",
+      "file": "mutations/histgb-node-missing-go-to-left.json",
+      "expect_error_contains": "artifact: unexpected field 'missing_left' in hist tree node"
+    },
+    {
+      "id": "histgb-leaf-probabilities",
+      "file": "mutations/histgb-leaf-probabilities.json",
+      "expect_error_contains": "artifact: unexpected field 'probabilities' in hist tree node"
+    },
+    {
+      "id": "histgb-stage-dim-mismatch",
+      "file": "mutations/histgb-stage-dim-mismatch.json",
+      "expect_error_contains": "hist boosting: stage 0 dimensions differ"
+    },
+    {
+      "id": "histgb-kind-state-mismatch",
+      "file": "mutations/histgb-kind-state-mismatch.json",
+      "expect_error_contains": "artifact: estimator kind/state mismatch"
+    },
+    {
+      "id": "histgb-cls-stage-tree-count",
+      "file": "mutations/histgb-cls-stage-tree-count.json",
+      "expect_error_contains": "hist boosting: stage 0 tree count differs from the baseline width"
+    },
+    {
+      "id": "histgb-cls-baseline-width",
+      "file": "mutations/histgb-cls-baseline-width.json",
+      "expect_error_contains": "hist boosting: invalid dimensions"
+    },
+    {
+      "id": "histgb-cls-kind-state-mismatch",
+      "file": "mutations/histgb-cls-kind-state-mismatch.json",
       "expect_error_contains": "artifact: estimator kind/state mismatch"
     }
   ]

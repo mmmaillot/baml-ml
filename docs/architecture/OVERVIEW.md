@@ -40,7 +40,8 @@ runs inside the BAML runtime. Supported terminal estimators: linear
 `SGDClassifier(loss="log_loss")`), trees/forests (`DecisionTreeClassifier`,
 `RandomForestClassifier`, `ExtraTreesClassifier`, and regression
 `DecisionTreeRegressor`, `RandomForestRegressor`, `ExtraTreesRegressor`),
-gradient boosting (`GradientBoostingRegressor`, `GradientBoostingClassifier`);
+gradient boosting (`GradientBoostingRegressor`, `GradientBoostingClassifier`,
+`HistGradientBoostingRegressor`, `HistGradientBoostingClassifier`);
 exact scope and rejection
 rules live in [artifacts/README.md](../../artifacts/README.md).
 

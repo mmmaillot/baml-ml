@@ -112,6 +112,8 @@ BASES = [
     {"id": "forest-regressor", "file": "../fixtures/v3/v3-forest-regressor.json"},
     {"id": "gb-regressor", "file": "../fixtures/v3/v3-gb-regressor.json"},
     {"id": "gb-multiclass", "file": "../fixtures/v3/v3-gb-multiclass.json"},
+    {"id": "histgb-regressor", "file": "../fixtures/v3/v3-histgb-regressor.json"},
+    {"id": "histgb-multiclass", "file": "../fixtures/v3/v3-histgb-multiclass.json"},
     {"id": "synthetic", "file": "bases/synthetic.json"},
 ]
 
@@ -544,6 +546,55 @@ def mutations():
         "boosting: invalid dimensions")
     mut("gb-cls-kind-state-mismatch", "gb-multiclass",
         lambda d: d["estimator"].update(kind="gradient_boosting_regressor"),
+        "artifact: estimator kind/state mismatch")
+
+    # #104: histogram gradient boosting negative conformance — wire fields,
+    # hist node keys (missing_go_to_left), kind/state mismatches and semantic
+    # baseline/dimension/topology errors.
+    mut("histgb-reg-missing-baseline", "histgb-regressor", lambda d: d["estimator"]["state"].pop("baseline"),
+        "artifact: missing field 'baseline' in hist boosting regressor state")
+    mut("histgb-reg-unexpected-field", "histgb-regressor", lambda d: d["estimator"]["state"].update(bogus=1),
+        "artifact: unexpected field 'bogus' in hist boosting regressor state")
+    mut("histgb-reg-baseline-width", "histgb-regressor", lambda d: d["estimator"]["state"].update(baseline=[0.0, 1.0]),
+        "hist boosting: invalid dimensions")
+    mut("histgb-reg-stages-empty", "histgb-regressor", lambda d: d["estimator"]["state"].update(stages=[]),
+        "hist boosting: invalid dimensions")
+
+    def histgb_node_bogus(d):
+        d["estimator"]["state"]["stages"][0]["nodes"][0]["bogus"] = 1
+
+    mut("histgb-node-unexpected-field", "histgb-regressor", histgb_node_bogus,
+        "artifact: unexpected field 'bogus' in hist tree node")
+
+    def histgb_node_missing_key(d):
+        node = d["estimator"]["state"]["stages"][0]["nodes"][0]
+        node["missing_left"] = node.pop("missing_go_to_left")
+
+    mut("histgb-node-missing-go-to-left", "histgb-regressor", histgb_node_missing_key,
+        "artifact: unexpected field 'missing_left' in hist tree node")
+
+    def histgb_leaf_value_missing(d):
+        for node in d["estimator"]["state"]["stages"][0]["nodes"]:
+            if node["left"] == -1:
+                node["probabilities"] = node.pop("value")
+                return
+        raise AssertionError("no leaf")
+
+    mut("histgb-leaf-probabilities", "histgb-regressor", histgb_leaf_value_missing,
+        "artifact: unexpected field 'probabilities' in hist tree node")
+    mut("histgb-stage-dim-mismatch", "histgb-regressor",
+        lambda d: d["estimator"]["state"]["stages"][0].update(n_features=999),
+        "hist boosting: stage 0 dimensions differ")
+    mut("histgb-kind-state-mismatch", "histgb-regressor",
+        lambda d: d["estimator"].update(kind="gradient_boosting_regressor"),
+        "artifact: estimator kind/state mismatch")
+    mut("histgb-cls-stage-tree-count", "histgb-multiclass",
+        lambda d: d["estimator"]["state"]["stages"].__setitem__(0, d["estimator"]["state"]["stages"][0][:1]),
+        "hist boosting: stage 0 tree count differs from the baseline width")
+    mut("histgb-cls-baseline-width", "histgb-multiclass", lambda d: d["estimator"]["state"].update(baseline=[0.0]),
+        "hist boosting: invalid dimensions")
+    mut("histgb-cls-kind-state-mismatch", "histgb-multiclass",
+        lambda d: d["estimator"].update(kind="hist_gradient_boosting_regressor"),
         "artifact: estimator kind/state mismatch")
 
 
